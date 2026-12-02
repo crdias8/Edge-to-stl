@@ -138,9 +138,13 @@
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const i = y * w + x;
-        if (bg && bg[i]) { // fundo removido: quadriculado
-          const c = ((((x / cell) | 0) + ((y / cell) | 0)) & 1) ? 205 : 245;
-          d[4 * i] = d[4 * i + 1] = d[4 * i + 2] = c; d[4 * i + 3] = 255;
+        if (bg && bg[i]) { // fundo removido: imagem original semitransparente sobre quadriculado
+          const c = ((((x / cell) | 0) + ((y / cell) | 0)) & 1) ? 200 : 245;
+          const a = 0.4;
+          d[4 * i] = d[4 * i] * a + c * (1 - a);
+          d[4 * i + 1] = d[4 * i + 1] * a + c * (1 - a);
+          d[4 * i + 2] = d[4 * i + 2] * a + c * (1 - a);
+          d[4 * i + 3] = 255;
         }
         const v = mask[i];
         const edge = (x > 0 && mask[i - 1] !== v) || (x < w - 1 && mask[i + 1] !== v) ||
@@ -730,6 +734,37 @@
       ctx.fill(); ctx.stroke();
     }
   }
+
+  // ------------------------------------------------------------ cards recolhíveis
+  const CHEV = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  let collapsedSaved = {};
+  try { collapsedSaved = JSON.parse(localStorage.getItem('edge2stl.collapsed') || '{}') || {}; } catch (e) { /* sem armazenamento */ }
+  document.querySelectorAll('aside section.card').forEach((card, idx) => {
+    const h2 = card.querySelector('h2');
+    const body = document.createElement('div');
+    body.className = 'card-body';
+    while (h2.nextSibling) body.appendChild(h2.nextSibling);
+    card.appendChild(body);
+    const btn = document.createElement('button');
+    btn.className = 'chev';
+    btn.type = 'button';
+    btn.innerHTML = CHEV;
+    h2.appendChild(btn);
+    const key = 'c' + idx;
+    const apply = (collapsed) => {
+      card.classList.toggle('collapsed', collapsed);
+      btn.setAttribute('aria-expanded', String(!collapsed));
+      btn.title = collapsed ? 'Mostrar' : 'Recolher';
+      btn.setAttribute('aria-label', btn.title);
+    };
+    apply(!!collapsedSaved[key]);
+    h2.addEventListener('click', () => {
+      const c = !card.classList.contains('collapsed');
+      apply(c);
+      collapsedSaved[key] = c;
+      try { localStorage.setItem('edge2stl.collapsed', JSON.stringify(collapsedSaved)); } catch (e) { /* ignora */ }
+    });
+  });
 
   syncPolyUi();
   updateInfo();

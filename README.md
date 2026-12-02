@@ -6,6 +6,8 @@ Funciona inteiro no navegador, sem instalação e sem internet: basta abrir o `i
 
 ## Como usar
 
+A coluna de ferramentas rola separada das imagens, e cada card pode ser recolhido pela setinha ao lado do título.
+
 1. **Imagem**: clique na caixa (ou arraste/cole uma imagem). Aceita PNG, JPG, WEBP, BMP, GIF etc.
 2. **Remover fundo** (opcional):
    - **Clicar no fundo**: cada clique remove a região de cor parecida com o ponto clicado;
@@ -16,7 +18,7 @@ Funciona inteiro no navegador, sem instalação e sem internet: basta abrir o `i
    - **Só a região ligada ao clique**: remove só a área contínua (desmarcado, remove a cor na imagem inteira);
    - **Contorno = tudo que não é fundo**: usa a remoção como contorno, ignorando o limiar.
 
-   O fundo removido aparece quadriculado. Há **Desfazer** e **Limpar**, e cada marcação pode ser apagada no "×".
+   O fundo removido aparece semitransparente sobre um quadriculado. Há **Desfazer** e **Limpar**, e cada marcação pode ser apagada no "×".
 3. **Contorno**: o programa calcula um limiar automático (Otsu) e mostra:
    - à esquerda, a imagem original com o contorno em vermelho;
    - à direita, a **imagem preta** com o contorno preenchido em branco.
