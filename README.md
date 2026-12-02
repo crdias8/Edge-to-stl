@@ -7,18 +7,31 @@ Funciona inteiro no navegador, sem instalação e sem internet: basta abrir o `i
 ## Como usar
 
 1. **Imagem**: clique na caixa (ou arraste/cole uma imagem). Aceita PNG, JPG, WEBP, BMP, GIF etc.
-2. **Contorno**: o programa calcula um limiar automático (Otsu) e mostra:
+2. **Remover fundo** (opcional):
+   - **Clicar no fundo**: cada clique remove a região de cor parecida com o ponto clicado;
+   - **Clicar no que fica**: protege a cor clicada e mantém só as regiões marcadas;
+   - **Detectar fundo pela borda**: usa a cor predominante da borda da imagem;
+   - **Cor do fundo**: escolhe uma cor e remove todos os pixels parecidos com ela;
+   - **Tolerância de cor (%)**: quanto a cor pode variar e ainda ser fundo;
+   - **Só a região ligada ao clique**: remove só a área contínua (desmarcado, remove a cor na imagem inteira);
+   - **Contorno = tudo que não é fundo**: usa a remoção como contorno, ignorando o limiar.
+
+   O fundo removido aparece quadriculado. Há **Desfazer** e **Limpar**, e cada marcação pode ser apagada no "×".
+3. **Contorno**: o programa calcula um limiar automático (Otsu) e mostra:
    - à esquerda, a imagem original com o contorno em vermelho;
    - à direita, a **imagem preta** com o contorno preenchido em branco.
 
-   Ajuste:
-   - **Limiar**: define o que é objeto e o que é fundo;
+   Cada ajuste tem um slider e uma caixa para digitar o valor:
+   - **Limiar (%)**: define o que é objeto e o que é fundo;
    - **Objeto é mais claro que o fundo**: inverte a seleção;
-   - **Suavização**: desfoca a imagem antes do limiar (bordas mais lisas, menos ruído);
-   - **Remover manchas**: apaga objetos pequenos;
+   - **Suavização (px)**: desfoca a imagem antes do limiar (bordas mais lisas, menos ruído);
+   - **Manchas menores que (px²)**: apaga objetos pequenos;
    - **Preencher o interior do contorno**: preenche os furos;
    - **Somente o maior objeto**: descarta o resto.
-3. **Aumentar polígono**: clique no botão e depois:
+
+   **Zoom**: no canto de cada imagem há lupas de aumentar e diminuir e um botão de ajustar à tela
+   (também funciona com Ctrl + roda do mouse). As duas imagens rolam juntas.
+4. **Aumentar polígono**: clique no botão e depois:
    - clique em um ponto do **contorno** (linha vermelha) — o ponto gruda no contorno mais próximo;
    - clique nos pontos intermediários;
    - termine clicando perto do contorno de novo (aparece um círculo amarelo), ou use **Concluir**.
@@ -26,7 +39,7 @@ Funciona inteiro no navegador, sem instalação e sem internet: basta abrir o `i
    A área entre o polígono e o contorno é adicionada à imagem preta. Ela é fechada pelo caminho
    mais curto ao longo do contorno; se quiser o outro lado, use **Trocar lado do último**.
    Também dá para **desfazer** e **limpar**. Atalhos: `Esc` cancela e `Backspace` apaga o último ponto.
-4. **STL**:
+5. **STL**:
    - **Largura real da imagem (mm)**: define a escala (a altura da imagem é proporcional);
    - **Tipo de peça**: só a borda (uma parede que segue o contorno) ou o sólido preenchido;
    - **Espessura da borda (mm)** e **posição** (para dentro, centralizada ou para fora do contorno);

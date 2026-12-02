@@ -216,6 +216,98 @@
     return pts.concat(extra);
   }
 
+  // ------------------------------------------------- remoção de fundo
+
+  const MAX_RGB_DIST = Math.sqrt(3) * 255;
+  /** Distância de cor (0..100 %) entre o pixel i de `data` (RGBA) e a cor c=[r,g,b]. */
+  function colorDistPct(data, i, c) {
+    const p = 4 * i;
+    const dr = data[p] - c[0], dg = data[p + 1] - c[1], db = data[p + 2] - c[2];
+    return (Math.sqrt(dr * dr + dg * dg + db * db) / MAX_RGB_DIST) * 100;
+  }
+
+  function pixelColor(imgData, x, y) {
+    const p = 4 * (Math.min(imgData.height - 1, Math.max(0, y | 0)) * imgData.width + Math.min(imgData.width - 1, Math.max(0, x | 0)));
+    const d = imgData.data;
+    return [d[p], d[p + 1], d[p + 2]];
+  }
+
+  /** Cor predominante (mediana por canal) dos pixels da borda da imagem. */
+  function borderColor(imgData) {
+    const { width: w, height: h, data } = imgData;
+    const r = [], g = [], b = [];
+    const add = (x, y) => { const p = 4 * (y * w + x); r.push(data[p]); g.push(data[p + 1]); b.push(data[p + 2]); };
+    for (let x = 0; x < w; x++) { add(x, 0); add(x, h - 1); }
+    for (let y = 1; y < h - 1; y++) { add(0, y); add(w - 1, y); }
+    const med = (a) => { a.sort((u, v) => u - v); return a[a.length >> 1]; };
+    return [med(r), med(g), med(b)];
+  }
+
+  /**
+   * Calcula o mapa de fundo (1 = fundo, removido).
+   * entries: [{type:'seed', x, y, color} | {type:'color', color} | {type:'border', color}]
+   * keep:    [{x, y, color}] — pontos do que deve ficar.
+   * opts:    { tol (%), contiguous }
+   * Um pixel só é fundo se estiver dentro da tolerância de uma cor de fundo E mais perto dela do que
+   * de qualquer cor marcada como "fica". Se houver pontos "fica", só sobram as regiões que os contêm.
+   */
+  function backgroundMask(imgData, entries, keep, opts) {
+    const { width: w, height: h, data } = imgData;
+    const N = w * h;
+    const bg = new Uint8Array(N);
+    if (!entries.length) return bg;
+    const tol = opts.tol;
+    const keepColors = keep.map((k) => k.color);
+    const keepDist = (i) => {
+      let m = Infinity;
+      for (const c of keepColors) { const d = colorDistPct(data, i, c); if (d < m) m = d; }
+      return m;
+    };
+    const isBg = (i, c) => { const d = colorDistPct(data, i, c); return d <= tol && d < keepDist(i); };
+
+    const stack = new Int32Array(N);
+    for (const e of entries) {
+      const c = e.color;
+      if (e.type === 'color' || !opts.contiguous) {
+        for (let i = 0; i < N; i++) if (!bg[i] && isBg(i, c)) bg[i] = 1;
+        continue;
+      }
+      // preenchimento por inundação a partir das sementes
+      const seen = new Uint8Array(N);
+      let sp = 0;
+      const push = (i) => { if (!seen[i]) { seen[i] = 1; if (isBg(i, c)) { bg[i] = 1; stack[sp++] = i; } } };
+      if (e.type === 'border') {
+        for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+        for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+      } else {
+        const i0 = (Math.min(h - 1, Math.max(0, e.y | 0))) * w + Math.min(w - 1, Math.max(0, e.x | 0));
+        seen[i0] = 1; bg[i0] = 1; stack[sp++] = i0; // o pixel clicado é sempre fundo
+      }
+      while (sp) {
+        const p = stack[--sp];
+        const x = p % w, y = (p - x) / w;
+        if (x > 0) push(p - 1);
+        if (x < w - 1) push(p + 1);
+        if (y > 0) push(p - w);
+        if (y < h - 1) push(p + w);
+      }
+    }
+
+    if (keep.length) {
+      // mantém só as regiões (não-fundo) que contêm um ponto "fica"
+      const fg = new Uint8Array(N);
+      for (let i = 0; i < N; i++) fg[i] = bg[i] ? 0 : 1;
+      const { labels } = components(fg, w, h, 1);
+      const wanted = new Set();
+      for (const k of keep) {
+        const i = (Math.min(h - 1, Math.max(0, k.y | 0))) * w + Math.min(w - 1, Math.max(0, k.x | 0));
+        if (labels[i] >= 0) wanted.add(labels[i]);
+      }
+      for (let i = 0; i < N; i++) if (!bg[i] && !wanted.has(labels[i])) bg[i] = 1;
+    }
+    return bg;
+  }
+
   // ------------------------------------------------- contorno do objeto / polígono
 
   /** Laços do contorno da máscara (a "linha vermelha"), em coordenadas de pixel da máscara. */
@@ -779,7 +871,7 @@
 
   const api = {
     toGray, blur, otsu, threshold, components, removeSmall, keepLargest, fillHoles, fillPolygon,
-    snapToBorder, borderDistance, closeAlongBorder, contourLoops, nearestOnLoops, closeAlongLoop, edt, signedDistance, marchingSquares,
+    pixelColor, borderColor, backgroundMask, snapToBorder, borderDistance, closeAlongBorder, contourLoops, nearestOnLoops, closeAlongLoop, edt, signedDistance, marchingSquares,
     simplifyClosed, signedArea, nestLoops, triangulate, buildMesh, toBinarySTL, makeZip,
   };
   root.EdgeCore = api;

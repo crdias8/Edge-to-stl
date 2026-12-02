@@ -18,7 +18,14 @@
     pts: [],
     mouse: null,           // [x,y] em coordenadas da máscara
     stl: null,
+    bgTool: null,          // null | 'bg' (clicar no fundo) | 'keep' (clicar no que fica)
+    bgEntries: [],         // [{type:'seed'|'color'|'border', x, y, color}]
+    keep: [],              // [{x, y, color}]
+    bgHistory: [],         // pilha para desfazer: 'bg' | 'keep'
+    bg: null,              // Uint8Array, 1 = fundo removido
+    zoom: 1,
   };
+  const THR_SCALE = 255 / 100; // limiar em % -> 0..255
 
   const cvOrig = $('cvOrig'), cvMask = $('cvMask');
   const ctxOrig = cvOrig.getContext('2d'), ctxMask = cvMask.getContext('2d');
@@ -63,12 +70,15 @@
     state.gray = C.toGray(state.origData);
     state.blurCache = { r: -1, g: null };
     state.polygons = [];
+    state.bgEntries = []; state.keep = []; state.bgHistory = []; state.bg = null;
+    setBgTool(null);
     cancelDrawing();
     for (const cv of [cvOrig, cvMask]) { cv.width = w; cv.height = h; }
     drop.innerHTML = `<b>${escapeHtml(state.name)}</b><br><small>${img.naturalWidth}×${img.naturalHeight}px — clique para trocar</small>`;
-    $('thr').value = C.otsu(blurredGray());
-    $('thrOut').textContent = $('thr').value;
+    setThrFromGray(C.otsu(blurredGray()));
+    renderBgList();
     $('build').disabled = false;
+    setZoom(1);
     clearStl();
     update();
   }
@@ -78,7 +88,7 @@
   }
 
   function blurredGray() {
-    const r = +$('blur').value;
+    const r = Math.max(0, Math.round(+$('blurNum').value || 0));
     if (state.blurCache.r !== r) state.blurCache = { r, g: C.blur(state.gray, state.w, state.h, r) };
     return state.blurCache.g;
   }
@@ -86,8 +96,13 @@
   // ------------------------------------------------------------ máscara
   function computeMask() {
     const { w, h } = state;
-    let m = C.threshold(blurredGray(), +$('thr').value, $('invert').checked);
-    m = C.removeSmall(m, w, h, +$('minArea').value);
+    let m = C.threshold(blurredGray(), +$('thrNum').value * THR_SCALE, $('invert').checked);
+    const bg = state.bg;
+    if (bg) {
+      const only = $('bgOnly').checked;
+      for (let i = 0; i < m.length; i++) m[i] = bg[i] ? 0 : (only ? 1 : m[i]);
+    }
+    m = C.removeSmall(m, w, h, +$('minAreaNum').value);
     for (const p of state.polygons) C.fillPolygon(m, w, h, polygonPoints(p));
     if ($('fill').checked) m = C.fillHoles(m, w, h);
     if ($('largest').checked) m = C.keepLargest(m, w, h);
@@ -118,9 +133,15 @@
     // original + contorno vermelho
     const o = new ImageData(new Uint8ClampedArray(state.origData.data), w, h);
     const d = o.data;
+    const bg = state.bg;
+    const cell = Math.max(4, Math.round(Math.max(w, h) / 80));
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const i = y * w + x;
+        if (bg && bg[i]) { // fundo removido: quadriculado
+          const c = ((((x / cell) | 0) + ((y / cell) | 0)) & 1) ? 205 : 245;
+          d[4 * i] = d[4 * i + 1] = d[4 * i + 2] = c; d[4 * i + 3] = 255;
+        }
         const v = mask[i];
         const edge = (x > 0 && mask[i - 1] !== v) || (x < w - 1 && mask[i + 1] !== v) ||
                      (y > 0 && mask[i - w] !== v) || (y < h - 1 && mask[i + w] !== v);
@@ -138,6 +159,25 @@
     ctxMask.putImageData(mImg, 0, 0);
     drawPolygons(ctxOrig, cvOrig);
     drawPolygons(ctxMask, cvMask);
+    drawBgMarks(ctxOrig, cvOrig);
+  }
+
+  /** Marcas dos cliques de fundo (−, vermelho) e do que fica (+, verde). */
+  function drawBgMarks(ctx, cv) {
+    const s = lineScale(cv), r = 7 * s;
+    ctx.save();
+    ctx.lineWidth = 2 * s;
+    const mark = (x, y, fill, plus) => {
+      ctx.fillStyle = fill; ctx.strokeStyle = '#fff';
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x - r * 0.5, y); ctx.lineTo(x + r * 0.5, y);
+      if (plus) { ctx.moveTo(x, y - r * 0.5); ctx.lineTo(x, y + r * 0.5); }
+      ctx.stroke();
+    };
+    for (const e of state.bgEntries) if (e.type === 'seed') mark(e.x, e.y, '#d63a3a', false);
+    for (const k of state.keep) mark(k.x, k.y, '#1f9a50', true);
+    ctx.restore();
   }
 
   function lineScale(cv) { return state.w / (cv.clientWidth || state.w); }
@@ -198,6 +238,7 @@
     if (p) { p.flip = !p.flip; afterPolyChange(); }
   });
   window.addEventListener('keydown', (e) => {
+    if (state.bgTool && e.key === 'Escape') { setBgTool(null); render(); return; }
     if (!state.drawing) return;
     if (e.key === 'Escape') cancelDrawing();
     if (e.key === 'Backspace' && state.pts.length) { e.preventDefault(); state.pts.pop(); syncPolyUi(); render(); }
@@ -205,6 +246,7 @@
 
   function startDrawing() {
     if (!state.mask) { setStatus('Carregue uma imagem primeiro.', 'err'); return; }
+    setBgTool(null);
     state.drawing = true; state.pts = []; state.startRef = null;
     state.loops = C.contourLoops(state.mask, state.w, state.h);
     syncPolyUi(); render();
@@ -231,7 +273,7 @@
     $('polyCancel').disabled = !state.drawing;
     const has = state.polygons.length > 0;
     $('polyUndo').disabled = $('polyFlip').disabled = $('polyClear').disabled = !has || state.drawing;
-    for (const cv of [cvOrig, cvMask]) cv.classList.toggle('drawing', state.drawing);
+    for (const cv of [cvOrig, cvMask]) cv.classList.toggle('drawing', state.drawing || !!state.bgTool);
     $('polyHint').textContent = !state.drawing
       ? 'Clique em um ponto do contorno (linha vermelha), depois nos pontos intermediários, e termine clicando novamente no contorno. A área entre o polígono e o contorno é adicionada à imagem preta.'
       : state.pts.length === 0
@@ -272,6 +314,7 @@
     });
     cv.addEventListener('mouseleave', () => { if (state.drawing) { state.mouse = null; render(); } });
     cv.addEventListener('click', (e) => {
+      if (state.bgTool) { bgClick(toMaskCoords(e, cv)); return; }
       if (!state.drawing) return;
       state.mouse = toMaskCoords(e, cv);
       const snap = snapCandidate();
@@ -290,27 +333,187 @@
     });
   }
 
-  // ------------------------------------------------------------ controles
-  const outputs = {
-    thr: () => $('thr').value,
-    blur: () => $('blur').value,
-    minArea: () => `${$('minArea').value} px`,
+  // ------------------------------------------------------------ remover fundo
+  $('bgPick').addEventListener('click', () => setBgTool(state.bgTool === 'bg' ? null : 'bg'));
+  $('bgKeep').addEventListener('click', () => setBgTool(state.bgTool === 'keep' ? null : 'keep'));
+  $('bgBorder').addEventListener('click', () => {
+    if (!state.origData) return;
+    if (state.bgEntries.some((e) => e.type === 'border')) return;
+    state.bgEntries.push({ type: 'border', color: C.borderColor(state.origData) });
+    state.bgHistory.push('bg');
+    bgChanged();
+  });
+  $('bgAddColor').addEventListener('click', () => {
+    if (!state.origData) return;
+    const hex = $('bgColor').value;
+    const color = [1, 3, 5].map((k) => parseInt(hex.substr(k, 2), 16));
+    state.bgEntries.push({ type: 'color', color });
+    state.bgHistory.push('bg');
+    bgChanged();
+  });
+  $('bgUndo').addEventListener('click', () => {
+    const last = state.bgHistory.pop();
+    if (last === 'bg') state.bgEntries.pop(); else if (last === 'keep') state.keep.pop();
+    bgChanged();
+  });
+  $('bgClear').addEventListener('click', () => {
+    state.bgEntries = []; state.keep = []; state.bgHistory = [];
+    bgChanged();
+  });
+  for (const id of ['bgContig', 'bgOnly']) $(id).addEventListener('change', () => { recomputeBg(); clearStl(); update(); });
+
+  function setBgTool(tool) {
+    if (tool && state.drawing) cancelDrawing();
+    state.bgTool = tool;
+    $('bgPick').classList.toggle('active', tool === 'bg');
+    $('bgKeep').classList.toggle('active', tool === 'keep');
+    for (const cv of [cvOrig, cvMask]) cv.classList.toggle('drawing', state.drawing || !!tool);
+    $('bgHint').textContent = tool === 'bg'
+      ? 'Clique na imagem sobre o fundo. Cada clique remove a região de cor parecida (ajuste a tolerância). Clique no botão de novo para sair.'
+      : tool === 'keep'
+        ? 'Clique sobre a parte que deve ficar. A cor clicada fica protegida e só sobram as regiões que você marcou.'
+        : 'Opcional. Clique no fundo para removê-lo (região de cor parecida) e, se precisar, clique no que deve ficar para protegê-lo. O fundo removido aparece quadriculado.';
+  }
+
+  function bgClick([x, y]) {
+    if (!state.origData) return;
+    x = Math.min(state.w - 1, Math.max(0, x)); y = Math.min(state.h - 1, Math.max(0, y));
+    const color = C.pixelColor(state.origData, x, y);
+    if (state.bgTool === 'bg') { state.bgEntries.push({ type: 'seed', x, y, color }); state.bgHistory.push('bg'); }
+    else { state.keep.push({ x, y, color }); state.bgHistory.push('keep'); }
+    bgChanged();
+  }
+
+  function bgChanged() { recomputeBg(); renderBgList(); clearStl(); update(); }
+
+  function recomputeBg() {
+    if (!state.origData || (!state.bgEntries.length && !state.keep.length)) { state.bg = null; return; }
+    if (!state.bgEntries.length) { state.bg = null; return; } // sem fundo marcado, nada a remover
+    state.bg = C.backgroundMask(state.origData, state.bgEntries, state.keep, {
+      tol: +$('bgTolNum').value || 0, contiguous: $('bgContig').checked,
+    });
+  }
+
+  function renderBgList() {
+    const list = $('bgList');
+    list.textContent = '';
+    const hex = (c) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
+    const items = [
+      ...state.bgEntries.map((e, i) => ({ label: e.type === 'border' ? 'Fundo (borda)' : e.type === 'color' ? 'Fundo (cor)' : 'Fundo (clique)', color: e.color, del: () => state.bgEntries.splice(i, 1), kind: 'bg' })),
+      ...state.keep.map((k, i) => ({ label: 'Fica', color: k.color, del: () => state.keep.splice(i, 1), kind: 'keep' })),
+    ];
+    for (const it of items) {
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      const dot = document.createElement('i');
+      dot.style.background = hex(it.color);
+      const txt = document.createElement('span');
+      txt.textContent = it.label;
+      const x = document.createElement('button');
+      x.textContent = '×'; x.title = 'Remover';
+      x.addEventListener('click', () => {
+        it.del();
+        const idx = state.bgHistory.lastIndexOf(it.kind);
+        if (idx >= 0) state.bgHistory.splice(idx, 1);
+        bgChanged();
+      });
+      chip.append(dot, txt, x);
+      list.appendChild(chip);
+    }
+    const has = items.length > 0;
+    $('bgUndo').disabled = !state.bgHistory.length;
+    $('bgClear').disabled = !has;
+  }
+
+  // ------------------------------------------------------------ zoom
+  const ZOOMS = [0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
+  const scrollers = [...document.querySelectorAll('.scroller')];
+  /** A janela de cada imagem tem a altura da imagem inteira (limitada a 72% da tela), em qualquer zoom. */
+  function fitScrollerHeight() {
+    if (!state.w) return;
+    for (const sc of scrollers) {
+      sc.style.height = Math.round(Math.min((sc.clientWidth * state.h) / state.w, window.innerHeight * 0.72)) + 'px';
+    }
+  }
+
+  function setZoom(z, anchor) {
+    fitScrollerHeight();
+    // mantém o ponto central (ou o ponto sob o mouse) no lugar
+    const ref = scrollers[0];
+    const ax = anchor ? anchor[0] : ref.clientWidth / 2, ay = anchor ? anchor[1] : ref.clientHeight / 2;
+    const fx = (ref.scrollLeft + ax) / (ref.scrollWidth || 1), fy = (ref.scrollTop + ay) / (ref.scrollHeight || 1);
+    state.zoom = z;
+    for (const cv of [cvOrig, cvMask]) cv.style.width = (z * 100) + '%';
+    for (const sc of scrollers) {
+      sc.scrollLeft = fx * sc.scrollWidth - ax;
+      sc.scrollTop = fy * sc.scrollHeight - ay;
+    }
+    for (const l of document.querySelectorAll('.zlabel')) l.textContent = Math.round(z * 100) + '%';
+    render();
+  }
+  const stepZoom = (dir, anchor) => {
+    const i = ZOOMS.findIndex((z) => z >= state.zoom - 1e-9);
+    const next = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, (i < 0 ? ZOOMS.length - 1 : i) + dir))];
+    setZoom(next, anchor);
   };
-  for (const id of Object.keys(outputs)) {
-    $(id).addEventListener('input', () => { $(id + 'Out').textContent = outputs[id](); clearStl(); update(); });
-    $(id + 'Out').textContent = outputs[id]();
+  for (const b of document.querySelectorAll('.zin')) b.addEventListener('click', () => stepZoom(1));
+  for (const b of document.querySelectorAll('.zout')) b.addEventListener('click', () => stepZoom(-1));
+  for (const b of document.querySelectorAll('.zfit')) b.addEventListener('click', () => setZoom(1));
+  // Ctrl + roda do mouse também dá zoom; as duas imagens rolam juntas
+  let syncing = false;
+  for (const sc of scrollers) {
+    sc.addEventListener('wheel', (e) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const r = sc.getBoundingClientRect();
+      stepZoom(e.deltaY < 0 ? 1 : -1, [e.clientX - r.left, e.clientY - r.top]);
+    }, { passive: false });
+    sc.addEventListener('scroll', () => {
+      if (syncing) return;
+      syncing = true;
+      for (const o of scrollers) if (o !== sc) {
+        o.scrollLeft = (sc.scrollLeft / Math.max(1, sc.scrollWidth - sc.clientWidth)) * (o.scrollWidth - o.clientWidth);
+        o.scrollTop = (sc.scrollTop / Math.max(1, sc.scrollHeight - sc.clientHeight)) * (o.scrollHeight - o.clientHeight);
+      }
+      requestAnimationFrame(() => { syncing = false; });
+    });
+  }
+
+  // ------------------------------------------------------------ controles
+  /** Liga um slider a uma caixa numérica (os dois sempre iguais). */
+  function bindPair(id, onChange) {
+    const range = $(id), num = $(id + 'Num');
+    range.addEventListener('input', () => { num.value = range.value; onChange(); });
+    num.addEventListener('input', () => {
+      if (num.value === '' || isNaN(+num.value)) return;
+      let v = +num.value;
+      if (num.min !== '') v = Math.max(+num.min, v);
+      if (num.max !== '') v = Math.min(+num.max, v);
+      range.value = v; // o slider pode ficar no limite dele; vale o valor digitado
+      onChange();
+    });
+    num.addEventListener('change', () => { if (num.value === '' || isNaN(+num.value)) num.value = range.value; });
+  }
+  const changed = () => { clearStl(); update(); };
+  bindPair('thr', changed);
+  bindPair('blur', changed);
+  bindPair('minArea', changed);
+  bindPair('bgTol', () => { recomputeBg(); changed(); });
+
+  function setThrFromGray(t) {
+    const pct = Math.round((t / 255) * 1000) / 10;
+    $('thr').value = pct; $('thrNum').value = pct;
   }
   for (const id of ['invert', 'fill', 'largest']) $(id).addEventListener('change', () => { clearStl(); update(); });
   $('otsu').addEventListener('click', () => {
     if (!state.gray) return;
-    $('thr').value = C.otsu(blurredGray());
-    $('thrOut').textContent = $('thr').value;
+    setThrFromGray(C.otsu(blurredGray()));
     clearStl(); update();
   });
   for (const id of ['widthMM', 'thick', 'height', 'side', 'mode']) {
     $(id).addEventListener('input', () => { clearStl(); updateInfo(); });
   }
-  window.addEventListener('resize', () => render());
+  window.addEventListener('resize', () => { fitScrollerHeight(); render(); });
 
   function updateInfo() {
     const wall = $('mode').value === 'wall';
