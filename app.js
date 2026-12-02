@@ -4,7 +4,7 @@
   const C = window.EdgeCore;
   const $ = (id) => document.getElementById(id);
   const MAX_DIM = 1000;      // resolução máxima de processamento
-  const SNAP_CSS_PX = 14;    // distância (px de tela) para "grudar" na borda
+  const SNAP_CSS_PX = 14;    // distância (px de tela) para "grudar" no contorno
 
   const state = {
     name: 'contorno',
@@ -92,10 +92,11 @@
     if ($('fill').checked) m = C.fillHoles(m, w, h);
     if ($('largest').checked) m = C.keepLargest(m, w, h);
     state.mask = m;
+    if (state.drawing) state.loops = C.contourLoops(m, w, h);
   }
 
   function polygonPoints(p) {
-    return C.closeAlongBorder(p.raw, state.w, state.h, p.flip);
+    return p.closed[p.flip ? 1 : 0];
   }
 
   let pending = false;
@@ -165,7 +166,7 @@
       if (state.pts.length) {
         ctx.beginPath();
         state.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-        const tip = snap || state.mouse;
+        const tip = snap ? [snap.x, snap.y] : state.mouse;
         if (tip) ctx.lineTo(tip[0], tip[1]);
         ctx.stroke();
         for (const [x, y] of state.pts) { ctx.beginPath(); ctx.arc(x, y, 3.5 * s, 0, 2 * Math.PI); ctx.fill(); }
@@ -173,7 +174,7 @@
       if (snap) {
         ctx.strokeStyle = '#ffd400';
         ctx.lineWidth = 2.5 * s;
-        ctx.beginPath(); ctx.arc(snap[0], snap[1], 7 * s, 0, 2 * Math.PI); ctx.stroke();
+        ctx.beginPath(); ctx.arc(snap.x, snap.y, 7 * s, 0, 2 * Math.PI); ctx.stroke();
       }
     }
     ctx.restore();
@@ -186,8 +187,9 @@
   $('polyFinish').addEventListener('click', () => {
     if (state.pts.length < 2) return;
     const last = state.pts[state.pts.length - 1];
-    if (C.borderDistance(last[0], last[1], state.w, state.h) > 1e-6) state.pts.push(C.snapToBorder(last[0], last[1], state.w, state.h));
-    commitPolygon();
+    const ref = snapRef(last[0], last[1]);
+    if (ref.d > 1e-6) state.pts.push([ref.x, ref.y]);
+    commitPolygon(ref);
   });
   $('polyUndo').addEventListener('click', () => { state.polygons.pop(); afterPolyChange(); });
   $('polyClear').addEventListener('click', () => { state.polygons = []; afterPolyChange(); });
@@ -203,15 +205,20 @@
 
   function startDrawing() {
     if (!state.mask) { setStatus('Carregue uma imagem primeiro.', 'err'); return; }
-    state.drawing = true; state.pts = [];
+    state.drawing = true; state.pts = []; state.startRef = null;
+    state.loops = C.contourLoops(state.mask, state.w, state.h);
     syncPolyUi(); render();
   }
   function cancelDrawing() {
     state.drawing = false; state.pts = [];
     syncPolyUi(); render();
   }
-  function commitPolygon() {
-    state.polygons.push({ raw: state.pts.slice(), flip: false });
+  function commitPolygon(endRef) {
+    const s = state.startRef, e = endRef;
+    const closed = s && s.border
+      ? [C.closeAlongBorder(state.pts, state.w, state.h, false), C.closeAlongBorder(state.pts, state.w, state.h, true)]
+      : C.closeAlongLoop(state.pts, s, e && !e.border ? e : null, state.loops);
+    state.polygons.push({ closed, flip: false });
     state.drawing = false; state.pts = [];
     afterPolyChange();
   }
@@ -226,10 +233,10 @@
     $('polyUndo').disabled = $('polyFlip').disabled = $('polyClear').disabled = !has || state.drawing;
     for (const cv of [cvOrig, cvMask]) cv.classList.toggle('drawing', state.drawing);
     $('polyHint').textContent = !state.drawing
-      ? 'Clique em um ponto da borda da imagem, depois nos pontos intermediários, e termine clicando novamente na borda. A área entre o polígono e a borda é adicionada à imagem preta.'
+      ? 'Clique em um ponto do contorno (linha vermelha), depois nos pontos intermediários, e termine clicando novamente no contorno. A área entre o polígono e o contorno é adicionada à imagem preta.'
       : state.pts.length === 0
-        ? 'Clique perto da borda da imagem para o primeiro ponto (ele gruda na borda).'
-        : 'Clique para adicionar pontos. Clique perto da borda (círculo amarelo) para terminar. Backspace remove o último ponto.';
+        ? 'Clique no contorno (linha vermelha) para o primeiro ponto — ele gruda no ponto mais próximo do contorno.'
+        : 'Clique para adicionar pontos. Clique perto do contorno (círculo amarelo) para terminar. Backspace remove o último ponto.';
   }
 
   function toMaskCoords(e, cv) {
@@ -237,14 +244,23 @@
     return [((e.clientX - r.left) / r.width) * state.w, ((e.clientY - r.top) / r.height) * state.h];
   }
 
-  /** Ponto da borda onde o próximo clique vai grudar (ou null). */
+  /** Ponto do contorno mais próximo (se não houver contorno, usa a borda da imagem). */
+  function snapRef(x, y) {
+    const r = state.loops && state.loops.length ? C.nearestOnLoops(state.loops, x, y) : null;
+    if (r) return r;
+    const [bx, by] = C.snapToBorder(x, y, state.w, state.h);
+    return { x: bx, y: by, d: Math.hypot(x - bx, y - by), border: true };
+  }
+
+  /** Ponto do contorno onde o próximo clique vai grudar (ou null). */
   function snapCandidate() {
     if (!state.mouse) return null;
     const [x, y] = state.mouse;
-    if (state.pts.length === 0) return C.snapToBorder(x, y, state.w, state.h);
+    const r = snapRef(x, y);
+    if (state.pts.length === 0) return r;
     const tol = SNAP_CSS_PX * lineScale(cvMask);
-    // precisa de pelo menos um ponto intermediário antes de fechar na borda
-    if (state.pts.length >= 2 && C.borderDistance(x, y, state.w, state.h) <= tol) return C.snapToBorder(x, y, state.w, state.h);
+    // precisa de pelo menos um ponto intermediário antes de fechar no contorno
+    if (state.pts.length >= 2 && r.d <= tol) return r;
     return null;
   }
 
@@ -260,10 +276,11 @@
       state.mouse = toMaskCoords(e, cv);
       const snap = snapCandidate();
       if (state.pts.length === 0) {
-        state.pts.push(snap);
+        state.startRef = snap;
+        state.pts.push([snap.x, snap.y]);
       } else if (snap && state.pts.length >= 2) {
-        state.pts.push(snap);
-        commitPolygon();
+        state.pts.push([snap.x, snap.y]);
+        commitPolygon(snap);
         return;
       } else {
         state.pts.push(state.mouse);

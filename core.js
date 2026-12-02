@@ -216,6 +216,65 @@
     return pts.concat(extra);
   }
 
+  // ------------------------------------------------- contorno do objeto / polígono
+
+  /** Laços do contorno da máscara (a "linha vermelha"), em coordenadas de pixel da máscara. */
+  function contourLoops(mask, w, h) {
+    const W = w + 2, H = h + 2;
+    const f = new Float32Array(W * H).fill(-1);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (mask[y * w + x]) f[(y + 1) * W + x + 1] = 1;
+    return marchingSquares(f, W, H, 0).map((l) => l.map(([x, y]) => [x - 1, y - 1]));
+  }
+
+  /** Ponto mais próximo do contorno: { x, y, loop, seg, t, d } ou null. */
+  function nearestOnLoops(loops, px, py) {
+    let best = null;
+    for (let li = 0; li < loops.length; li++) {
+      const L = loops[li], n = L.length;
+      for (let i = 0; i < n; i++) {
+        const a = L[i], b = L[(i + 1) % n];
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const len2 = dx * dx + dy * dy;
+        let t = len2 ? ((px - a[0]) * dx + (py - a[1]) * dy) / len2 : 0;
+        t = Math.max(0, Math.min(1, t));
+        const x = a[0] + t * dx, y = a[1] + t * dy;
+        const d = Math.hypot(px - x, py - y);
+        if (!best || d < best.d) best = { x, y, loop: li, seg: i, t, d };
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Fecha um polígono que começa (sRef) e termina (eRef) no contorno, voltando pelo próprio contorno.
+   * Retorna [caminhoMaisCurto, caminhoDoOutroLado]. Se os pontos estiverem em contornos diferentes,
+   * fecha com uma reta.
+   */
+  function closeAlongLoop(pts, sRef, eRef, loops) {
+    if (!sRef || !eRef || sRef.loop !== eRef.loop) return [pts.slice(), pts.slice()];
+    const L = loops[sRef.loop], n = L.length;
+    const cum = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) {
+      const a = L[i], b = L[(i + 1) % n];
+      cum[i + 1] = cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1]);
+    }
+    const P = cum[n];
+    const param = (r) => cum[r.seg] + r.t * (cum[r.seg + 1] - cum[r.seg]);
+    const sS = param(sRef), sE = param(eRef);
+    const dist = ((sS - sE) % P + P) % P; // andando "para frente" no laço, de E até S
+    const fwd = [], back = [];
+    for (let k = 0; k < n; k++) {
+      const df = ((cum[k] - sE) % P + P) % P;
+      if (df > 1e-9 && df < dist - 1e-9) fwd.push([df, L[k]]);
+      const db = ((sE - cum[k]) % P + P) % P;
+      if (db > 1e-9 && db < P - dist - 1e-9) back.push([db, L[k]]);
+    }
+    fwd.sort((a, b) => a[0] - b[0]);
+    back.sort((a, b) => a[0] - b[0]);
+    const A = pts.concat(fwd.map((v) => v[1])), B = pts.concat(back.map((v) => v[1]));
+    return dist <= P - dist ? [A, B] : [B, A];
+  }
+
   // ------------------------------------------------- distância / campo
 
   /** Transformada de distância euclidiana (Felzenszwalb & Huttenlocher). Retorna distância (não ao quadrado). */
@@ -720,7 +779,7 @@
 
   const api = {
     toGray, blur, otsu, threshold, components, removeSmall, keepLargest, fillHoles, fillPolygon,
-    snapToBorder, borderDistance, closeAlongBorder, edt, signedDistance, marchingSquares,
+    snapToBorder, borderDistance, closeAlongBorder, contourLoops, nearestOnLoops, closeAlongLoop, edt, signedDistance, marchingSquares,
     simplifyClosed, signedArea, nestLoops, triangulate, buildMesh, toBinarySTL, makeZip,
   };
   root.EdgeCore = api;

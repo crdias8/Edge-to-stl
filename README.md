@@ -19,12 +19,12 @@ Funciona inteiro no navegador, sem instalação e sem internet: basta abrir o `i
    - **Preencher o interior do contorno**: preenche os furos;
    - **Somente o maior objeto**: descarta o resto.
 3. **Aumentar polígono**: clique no botão e depois:
-   - clique perto de qualquer ponto da **borda da imagem** (o ponto gruda na borda);
+   - clique em um ponto do **contorno** (linha vermelha) — o ponto gruda no contorno mais próximo;
    - clique nos pontos intermediários;
-   - termine clicando perto da borda de novo (aparece um círculo amarelo), ou use **Concluir**.
+   - termine clicando perto do contorno de novo (aparece um círculo amarelo), ou use **Concluir**.
 
-   A área entre o polígono e a borda da imagem é adicionada à imagem preta. Ela é fechada pelo caminho
-   mais curto ao longo da borda; se quiser o outro lado, use **Trocar lado do último**.
+   A área entre o polígono e o contorno é adicionada à imagem preta. Ela é fechada pelo caminho
+   mais curto ao longo do contorno; se quiser o outro lado, use **Trocar lado do último**.
    Também dá para **desfazer** e **limpar**. Atalhos: `Esc` cancela e `Backspace` apaga o último ponto.
 4. **STL**:
    - **Largura real da imagem (mm)**: define a escala (a altura da imagem é proporcional);
