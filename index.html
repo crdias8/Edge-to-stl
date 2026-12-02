@@ -129,6 +129,44 @@
   </button>
 </header>
 
+<script>
+/* Tema claro/escuro. Fica aqui (e não no app.js) para o botão funcionar sempre, mesmo com cache antigo.
+   Usa um atributo próprio (data-nana-theme), com prioridade sobre o sistema e sobre a página hospedeira. */
+(function () {
+  var root = document.documentElement, btn = document.getElementById('themeToggle');
+  var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function hostTheme() {
+    var t = root.getAttribute('data-theme');
+    if (t === 'dark' || t === 'light') return t;
+    return mq && mq.matches ? 'dark' : 'light';
+  }
+  function current() {
+    var t = root.getAttribute('data-nana-theme');
+    return t === 'dark' || t === 'light' ? t : hostTheme();
+  }
+  function sync() {
+    var dark = current() === 'dark';
+    btn.setAttribute('aria-checked', String(dark));
+    btn.title = dark ? 'Mudar para o tema claro' : 'Mudar para o tema escuro';
+  }
+  function apply(t) {
+    root.setAttribute('data-nana-theme', t);
+    sync();
+    try { window.dispatchEvent(new Event('nana-theme')); } catch (e) { /* navegador antigo */ }
+  }
+  var saved = null;
+  try { saved = localStorage.getItem('nana.theme'); } catch (e) { /* sem armazenamento */ }
+  if (saved === 'dark' || saved === 'light') apply(saved); else sync();
+  btn.addEventListener('click', function () {
+    var t = current() === 'dark' ? 'light' : 'dark';
+    apply(t);
+    try { localStorage.setItem('nana.theme', t); } catch (e) { /* ignora */ }
+  });
+  if (mq) { if (mq.addEventListener) mq.addEventListener('change', sync); else if (mq.addListener) mq.addListener(sync); }
+  if (window.MutationObserver) new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+})();
+</script>
+
 <div class="layout">
   <aside>
     <section class="card">
@@ -246,7 +284,7 @@
   </main>
 </div>
 
-<script src="core.js"></script>
-<script src="app.js"></script>
+<script src="core.js?v=20261202b"></script>
+<script src="app.js?v=20261202b"></script>
 </body>
 </html>

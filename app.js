@@ -782,42 +782,9 @@
   }
 
   // ------------------------------------------------------------ tema claro / escuro
-  // Usa um atributo próprio (data-nana-theme) para não brigar com o data-theme que a página
-  // hospedeira (ex.: claude.ai) pode controlar.
-  const themeBtn = $('themeToggle');
-  const root = document.documentElement;
-  const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-  function hostTheme() {
-    const t = root.getAttribute('data-theme');
-    if (t === 'dark' || t === 'light') return t;
-    return mq && mq.matches ? 'dark' : 'light';
-  }
-  function currentTheme() {
-    const t = root.getAttribute('data-nana-theme');
-    return t === 'dark' || t === 'light' ? t : hostTheme();
-  }
-  function syncThemeBtn() {
-    const dark = currentTheme() === 'dark';
-    themeBtn.setAttribute('aria-checked', String(dark));
-    themeBtn.title = dark ? 'Mudar para o tema claro' : 'Mudar para o tema escuro';
-  }
-  function applyTheme(t) {
-    root.setAttribute('data-nana-theme', t);
-    syncThemeBtn();
-    requestDraw();
-  }
-  let savedTheme = null;
-  try { savedTheme = localStorage.getItem('nana.theme'); } catch (e) { /* sem armazenamento */ }
-  if (savedTheme === 'dark' || savedTheme === 'light') applyTheme(savedTheme);
-  else syncThemeBtn();
-  themeBtn.addEventListener('click', () => {
-    const t = currentTheme() === 'dark' ? 'light' : 'dark';
-    applyTheme(t);
-    try { localStorage.setItem('nana.theme', t); } catch (e) { /* ignora */ }
-  });
-  // se o sistema ou a página hospedeira mudarem o tema, o botão acompanha (quando não há escolha manual)
-  if (mq && mq.addEventListener) mq.addEventListener('change', syncThemeBtn);
-  new MutationObserver(syncThemeBtn).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  // O botão de tema é tratado por um script no próprio index.html (funciona mesmo se este
+  // arquivo vier de um cache antigo); aqui só redesenhamos a prévia 3D quando o tema muda.
+  window.addEventListener('nana-theme', () => requestDraw());
 
   // ------------------------------------------------------------ cards recolhíveis
   const CHEV = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
