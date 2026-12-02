@@ -39,8 +39,9 @@ A coluna de ferramentas rola separada das imagens, e cada card pode ser recolhid
    (também funciona com Ctrl + roda do mouse). As duas imagens rolam juntas.
 4. **Aumentar polígono**: clique no botão e depois:
    - clique em um ponto do **contorno** (linha vermelha) — o ponto gruda no contorno mais próximo;
-   - clique nos pontos intermediários;
-   - termine clicando perto do contorno de novo (aparece um círculo amarelo), ou use **Concluir**.
+   - se quiser, clique fora da linha para pontos intermediários;
+   - termine clicando **em cima** do contorno (aparece um círculo amarelo). Dá para fechar só com
+     dois pontos, os dois sobre o contorno. Também dá para usar **Concluir**.
 
    A área entre o polígono e o contorno é adicionada à imagem preta. Ela é fechada pelo caminho
    mais curto ao longo do contorno; se quiser o outro lado, use **Trocar lado do último**.

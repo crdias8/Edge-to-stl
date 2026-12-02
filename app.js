@@ -4,7 +4,7 @@
   const C = window.EdgeCore;
   const $ = (id) => document.getElementById(id);
   const MAX_DIM = 1000;      // resolução máxima de processamento
-  const SNAP_CSS_PX = 14;    // distância (px de tela) para "grudar" no contorno
+  const SNAP_CSS_PX = 6;     // o cursor precisa estar praticamente sobre a linha (px de tela) para ancorar
 
   const state = {
     name: 'contorno',
@@ -266,6 +266,7 @@
   $('polyFinish').addEventListener('click', () => {
     if (state.pts.length < 2) return;
     const last = state.pts[state.pts.length - 1];
+    // "Concluir" ancora o último ponto no contorno mais próximo
     const ref = snapRef(last[0], last[1]);
     if (ref.d > 1e-6) state.pts.push([ref.x, ref.y]);
     commitPolygon(ref);
@@ -314,10 +315,10 @@
     $('polyUndo').disabled = $('polyFlip').disabled = $('polyClear').disabled = !has || state.drawing;
     for (const cv of [cvOrig, cvMask]) cv.classList.toggle('drawing', state.drawing || !!state.bgTool);
     $('polyHint').textContent = !state.drawing
-      ? 'Clique em um ponto do contorno (linha vermelha), depois nos pontos intermediários, e termine clicando novamente no contorno. A área entre o polígono e o contorno é adicionada à imagem preta.'
+      ? 'Clique em um ponto do contorno (linha vermelha) e termine clicando de novo sobre o contorno — com ou sem pontos intermediários. A área entre o polígono e o contorno é adicionada à imagem preta.'
       : state.pts.length === 0
         ? 'Clique no contorno (linha vermelha) para o primeiro ponto — ele gruda no ponto mais próximo do contorno.'
-        : 'Clique para adicionar pontos. Clique perto do contorno (círculo amarelo) para terminar. Backspace remove o último ponto.';
+        : 'Clique em cima do contorno (aparece o círculo amarelo) para terminar — dá para fechar já com dois pontos. Clique fora da linha para adicionar pontos intermediários. Backspace remove o último ponto.';
   }
 
   function toMaskCoords(e, cv) {
@@ -340,8 +341,9 @@
     const r = snapRef(x, y);
     if (state.pts.length === 0) return r;
     const tol = SNAP_CSS_PX * lineScale(cvMask);
-    // precisa de pelo menos um ponto intermediário antes de fechar no contorno
-    if (state.pts.length >= 2 && r.d <= tol) return r;
+    // ancora no contorno só com o cursor sobre a linha (e longe do ponto inicial)
+    const first = state.pts[0];
+    if (r.d <= tol && Math.hypot(r.x - first[0], r.y - first[1]) > 2 * lineScale(cvMask)) return r;
     return null;
   }
 
@@ -360,7 +362,7 @@
       if (state.pts.length === 0) {
         state.startRef = snap;
         state.pts.push([snap.x, snap.y]);
-      } else if (snap && state.pts.length >= 2) {
+      } else if (snap) { // segundo clique (ou depois) sobre o contorno: fecha o polígono
         state.pts.push([snap.x, snap.y]);
         commitPolygon(snap);
         return;

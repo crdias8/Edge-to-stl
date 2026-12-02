@@ -6,7 +6,7 @@
 <title>Nana Tool</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Didact+Gothic&family=Quicksand:wght@500;600;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
   /* Identidade Nana: rosa e marrom do logo sobre fundo quase branco; letras arredondadas em minúsculas */
   :root {
@@ -23,9 +23,10 @@
   * { box-sizing: border-box; }
   body { margin: 0; font: 14px/1.5 "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); accent-color: var(--range); }
   header { padding: 14px 24px 12px; background: var(--bg); display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
-  .logo { margin: 0; font-family: "Quicksand", "Nunito", system-ui, sans-serif; font-weight: 500; line-height: .9; letter-spacing: -.01em; display: flex; flex-direction: column; }
-  .logo .nana { color: var(--pink); font-size: 40px; }
-  .logo .tool { color: var(--brown); font-size: 15px; font-weight: 700; letter-spacing: .55em; margin-top: 2px; padding-left: 3px; }
+  /* título no estilo do logo: Didact Gothic (a mais próxima da letra do logo "nana") */
+  .logo { margin: 0; font-family: "Didact Gothic", "Quicksand", system-ui, sans-serif; font-weight: 400; line-height: .9; display: flex; flex-direction: column; }
+  .logo .nana { color: var(--pink); font-size: 46px; letter-spacing: -.01em; }
+  .logo .tool { color: var(--brown); font-size: 16px; letter-spacing: .6em; margin-top: 3px; padding-left: 3px; }
   header .tagline { color: var(--muted); font-size: 14px; border-left: 2px solid var(--pink); padding-left: 14px; }
   /* tela cheia: a coluna de ferramentas e a área das imagens rolam cada uma por conta própria */
   html, body { height: 100%; }
@@ -175,7 +176,7 @@
         <button id="polyFlip" disabled>Trocar lado do último</button>
         <button id="polyClear" disabled>Limpar todos</button>
       </div>
-      <p class="hint" id="polyHint">Clique em um ponto do contorno (linha vermelha), depois nos pontos intermediários, e termine clicando novamente no contorno. A área entre o polígono e o contorno é adicionada à imagem preta.</p>
+      <p class="hint" id="polyHint">Clique em um ponto do contorno (linha vermelha) e termine clicando de novo sobre o contorno — com ou sem pontos intermediários. A área entre o polígono e o contorno é adicionada à imagem preta.</p>
     </section>
 
     <section class="card">
