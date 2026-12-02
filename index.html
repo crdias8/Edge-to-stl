@@ -67,6 +67,8 @@
   .view h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
   .view canvas { display: block; width: 100%; max-width: none; height: auto; background: var(--canvas-bg); border-radius: 6px; image-rendering: auto; }
   .view canvas.drawing { cursor: crosshair; }
+  .muted { color: var(--muted); font-weight: normal; }
+  .slider .top { gap: 8px; align-items: center; }
   .num { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
   .num input[type=number] { width: 78px; text-align: right; }
   input[type=color] { width: 40px; height: 32px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
@@ -103,6 +105,10 @@
 
     <section class="card">
       <h2>2. Remover fundo</h2>
+      <div class="slider">
+        <div class="top"><span>Transparência do fundo removido <small class="muted">(só visual, como referência para remover o fundo)</small></span><span class="num"><input id="bgAlphaNum" type="number" min="0" max="100" step="1" value="25"> %</span></div>
+        <input id="bgAlpha" type="range" min="0" max="100" step="1" value="25">
+      </div>
       <div class="btns">
         <button id="bgPick" title="Clique na imagem sobre o fundo a remover">− Clicar no fundo</button>
         <button id="bgKeep" title="Clique na imagem sobre a parte que deve ficar">+ Clicar no que fica</button>
@@ -115,10 +121,6 @@
       <div class="slider">
         <div class="top"><span>Tolerância de cor</span><span class="num"><input id="bgTolNum" type="number" min="0" max="100" step="0.5" value="15"> %</span></div>
         <input id="bgTol" type="range" min="0" max="100" step="0.5" value="15">
-      </div>
-      <div class="slider">
-        <div class="top"><span>Transparência do fundo removido</span><span class="num"><input id="bgAlphaNum" type="number" min="0" max="100" step="1" value="60"> %</span></div>
-        <input id="bgAlpha" type="range" min="0" max="100" step="1" value="60">
       </div>
       <label class="row"><span>Só a região ligada ao clique</span><input id="bgContig" type="checkbox" checked></label>
       <label class="row"><span>Contorno = tudo que não é fundo (ignora o limiar)</span><input id="bgOnly" type="checkbox" checked></label>
