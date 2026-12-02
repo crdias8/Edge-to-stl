@@ -3,23 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Edge to STL</title>
+<title>Nana Tool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
+  /* Identidade Nana: rosa e marrom do logo sobre fundo quase branco; letras arredondadas em minúsculas */
   :root {
-    --bg: #f4f5f7; --panel: #ffffff; --text: #1d2330; --muted: #677084; --line: #dde1e8;
-    --accent: #2f6fed; --accent-text: #fff; --danger: #c93c3c; --ok: #1f8a4c; --canvas-bg: #111;
+    --bg: #f7f7f7; --panel: #ffffff; --text: #4a2c17; --brown: #6f4120; --pink: #ff9997; --pink-soft: #ffe3e2;
+    --muted: #94735f; --line: #f0dedb; --accent: #6f4120; --accent-text: #fff;
+    --danger: #c0392b; --ok: #2f8a56; --canvas-bg: #2b1a10; --range: #ff8a88;
   }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --bg: #14171d; --panel: #1d2129; --text: #e6e9ef; --muted: #98a1b3; --line: #2d333f;
-            --accent: #5b8cff; --accent-text: #fff; --danger: #ff6b6b; --ok: #4cc983; --canvas-bg: #000; }
+    :root:not([data-theme="light"]) { --bg: #1f140d; --panel: #2b1c13; --text: #f6ebe6; --brown: #f2c9b8; --pink: #ff9997; --pink-soft: #4a2a27;
+      --muted: #c4a493; --line: #46301f; --accent: #ff9997; --accent-text: #2b1a10; --danger: #ff7b6e; --ok: #6fd39a; --canvas-bg: #140c07; }
   }
-  :root[data-theme="dark"] { --bg: #14171d; --panel: #1d2129; --text: #e6e9ef; --muted: #98a1b3; --line: #2d333f;
-            --accent: #5b8cff; --accent-text: #fff; --danger: #ff6b6b; --ok: #4cc983; --canvas-bg: #000; }
+  :root[data-theme="dark"] { --bg: #1f140d; --panel: #2b1c13; --text: #f6ebe6; --brown: #f2c9b8; --pink: #ff9997; --pink-soft: #4a2a27;
+      --muted: #c4a493; --line: #46301f; --accent: #ff9997; --accent-text: #2b1a10; --danger: #ff7b6e; --ok: #6fd39a; --canvas-bg: #140c07; }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
-  header { padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-  header h1 { font-size: 18px; margin: 0; }
-  header span { color: var(--muted); }
+  body { margin: 0; font: 14px/1.5 "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); accent-color: var(--range); }
+  header { padding: 14px 24px 12px; background: var(--bg); display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .logo { margin: 0; font-family: "Quicksand", "Nunito", system-ui, sans-serif; font-weight: 500; line-height: .9; letter-spacing: -.01em; display: flex; flex-direction: column; }
+  .logo .nana { color: var(--pink); font-size: 40px; }
+  .logo .tool { color: var(--brown); font-size: 15px; font-weight: 700; letter-spacing: .55em; margin-top: 2px; padding-left: 3px; }
+  header .tagline { color: var(--muted); font-size: 14px; border-left: 2px solid var(--pink); padding-left: 14px; }
   /* tela cheia: a coluna de ferramentas e a área das imagens rolam cada uma por conta própria */
   html, body { height: 100%; }
   body { display: flex; flex-direction: column; }
@@ -39,32 +46,36 @@
   section.card.collapsed .chev svg { transform: rotate(-90deg); }
   section.card.collapsed h2 { margin-bottom: 0; }
   section.card.collapsed .card-body { display: none; }
-  section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
-  section.card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 10px; }
+  section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 16px 14px; }
+  section.card h2 { font-family: "Quicksand", "Nunito", system-ui, sans-serif; font-size: 15px; font-weight: 700; text-transform: lowercase; letter-spacing: .08em; color: var(--brown); margin: 0 0 10px; }
+  section.card h2 .n { color: var(--pink); margin-right: 6px; }
   label.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; }
   label.row > span:first-child { flex: 1; }
   input[type=range] { width: 100%; }
   input[type=number] { width: 90px; }
   select { width: 160px; }
-  input[type=number], select { padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+  input[type=number], select { padding: 5px 9px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; }
   .slider { margin: 8px 0; }
   .slider .top { display: flex; justify-content: space-between; }
   .slider output { font-variant-numeric: tabular-nums; color: var(--muted); }
-  button { font: inherit; padding: 7px 11px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; }
-  button:hover:not(:disabled) { border-color: var(--accent); }
+  button { font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--pink); background: var(--pink-soft); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
   button:disabled { opacity: .45; cursor: default; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
-  button.active { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 700; }
+  button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.12); }
+  button.active, button.active:hover:not(:disabled) { background: var(--pink); border-color: var(--pink); color: #3b210f; }
   .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .hint { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
-  #drop { border: 2px dashed var(--line); border-radius: 10px; padding: 16px; text-align: center; color: var(--muted); cursor: pointer; }
-  #drop.over { border-color: var(--accent); color: var(--accent); }
+  #drop { border: 2px dashed var(--pink); background: color-mix(in srgb, var(--pink-soft) 45%, transparent); border-radius: 14px; padding: 16px; text-align: center; color: var(--muted); cursor: pointer; }
+  #drop.over { border-color: var(--brown); color: var(--brown); }
   main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   main > * { flex: none; }
   .views { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   @media (max-width: 1100px) { .views { grid-template-columns: 1fr; } }
-  .view { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; min-width: 0; }
-  .view h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .view { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px 12px; min-width: 0; }
+  .view h3 { margin: 2px 2px 10px; font-family: "Quicksand", "Nunito", system-ui, sans-serif; font-size: 15px; color: var(--brown); font-weight: 700; text-transform: lowercase; letter-spacing: .04em; }
+  .view h3 small { font-family: "Nunito", system-ui, sans-serif; color: var(--muted); font-weight: 400; letter-spacing: 0; }
   .view canvas { display: block; width: 100%; max-width: none; height: auto; background: var(--canvas-bg); border-radius: 6px; image-rendering: auto; }
   .view canvas.drawing { cursor: crosshair; }
   .muted { color: var(--muted); font-weight: normal; }
@@ -77,12 +88,12 @@
   .chip i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line); display: inline-block; }
   .chip button { padding: 0 6px; border: 0; background: transparent; line-height: 1.4; }
   .cwrap { position: relative; }
-  .scroller { overflow: auto; max-height: 72vh; border-radius: 6px; background: var(--canvas-bg); }
+  .scroller { overflow: auto; max-height: 72vh; border-radius: 10px; background: var(--canvas-bg); }
   .scroller canvas { border-radius: 0; }
-  .zoombar { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; align-items: center; padding: 4px; border-radius: 8px; background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  .zoombar { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; align-items: center; padding: 4px; border-radius: 999px; background: color-mix(in srgb, var(--panel) 90%, transparent); border: 1px solid var(--line); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
   .zoombar button { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; }
   .zlabel { font-size: 12px; color: var(--muted); min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
-  #preview3d { width: 100%; height: 420px; border-radius: 6px; background: var(--canvas-bg); position: relative; overflow: hidden; }
+  #preview3d { width: 100%; height: 420px; border-radius: 10px; background: var(--canvas-bg); position: relative; overflow: hidden; }
   #status { font-size: 13px; color: var(--muted); min-height: 1.4em; }
   #status.err { color: var(--danger); }
   #status.ok { color: var(--ok); }
@@ -91,20 +102,20 @@
 </head>
 <body>
 <header>
-  <h1>Edge to STL</h1>
-  <span>Contorno de imagem → arquivo STL para impressão 3D</span>
+  <h1 class="logo" aria-label="Nana Tool"><span class="nana">nana</span><span class="tool">tool</span></h1>
+  <span class="tagline">Contorno de imagem → arquivo STL para impressão 3D</span>
 </header>
 
 <div class="layout">
   <aside>
     <section class="card">
-      <h2>1. Imagem</h2>
+      <h2><span><span class="n">1</span>Imagem</span></h2>
       <div id="drop">Clique ou arraste uma imagem aqui<br><small>(PNG, JPG, WEBP, BMP, GIF…)</small></div>
       <input id="file" type="file" accept="image/*" hidden>
     </section>
 
     <section class="card">
-      <h2>2. Remover fundo</h2>
+      <h2><span><span class="n">2</span>Remover fundo</span></h2>
       <div class="slider">
         <div class="top"><span>Transparência do fundo removido <small class="muted">(só visual, como referência para remover o fundo)</small></span><span class="num"><input id="bgAlphaNum" type="number" min="0" max="100" step="1" value="25"> %</span></div>
         <input id="bgAlpha" type="range" min="0" max="100" step="1" value="25">
@@ -132,7 +143,7 @@
     </section>
 
     <section class="card">
-      <h2>3. Contorno</h2>
+      <h2><span><span class="n">3</span>Contorno</span></h2>
       <div class="slider">
         <div class="top"><span>Limiar</span><span class="num"><input id="thrNum" type="number" min="0" max="100" step="0.1" value="50"> %</span></div>
         <input id="thr" type="range" min="0" max="100" step="0.1" value="50">
@@ -153,7 +164,7 @@
     </section>
 
     <section class="card">
-      <h2>4. Aumentar polígono</h2>
+      <h2><span><span class="n">4</span>Aumentar polígono</span></h2>
       <div class="btns">
         <button id="polyBtn">Aumentar polígono</button>
         <button id="polyFinish" disabled>Concluir</button>
@@ -168,7 +179,7 @@
     </section>
 
     <section class="card">
-      <h2>5. STL</h2>
+      <h2><span><span class="n">5</span>STL</span></h2>
       <label class="row"><span>Largura real da imagem (mm)</span><input id="widthMM" type="number" min="1" step="1" value="100"></label>
       <p class="hint" id="sizeInfo">—</p>
       <label class="row"><span>Tipo de peça</span>

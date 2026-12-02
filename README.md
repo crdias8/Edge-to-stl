@@ -1,4 +1,4 @@
-# Edge to STL
+# Nana Tool
 
 Programa que pega uma imagem, encontra o contorno e gera um arquivo **STL** para impressão 3D.
 

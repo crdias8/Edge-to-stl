@@ -1,4 +1,4 @@
-/* app.js — interface do Edge to STL */
+/* app.js — interface do Nana Tool */
 (function () {
   'use strict';
   const C = window.EdgeCore;
@@ -709,7 +709,7 @@
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#1a1d24';
+    ctx.fillStyle = getComputedStyle(view.canvas).getPropertyValue('--canvas-bg').trim() || '#2b1a10';
     ctx.fillRect(0, 0, W, H);
     // câmera orbital: yaw em torno de Z, pitch a partir do eixo Z
     const cyw = Math.cos(view.yaw), syw = Math.sin(view.yaw);
@@ -731,7 +731,7 @@
     };
     // grade no plano da base
     const g = new Float32Array(4);
-    ctx.strokeStyle = '#333a46';
+    ctx.strokeStyle = 'rgba(255,153,151,0.18)';
     ctx.lineWidth = 1;
     const half = view.size * 0.7, step = half / 7, zb = -view.zmax / 2;
     ctx.beginPath();
@@ -770,7 +770,7 @@
     ctx.lineWidth = 0.6;
     for (const t of order) {
       const o = t * 6, s = shade[t];
-      const col = `rgb(${(79 * s + 20) | 0},${(140 * s + 20) | 0},${(255 * s) | 0})`;
+      const col = `rgb(${(255 * s) | 0},${(153 * s + 10) | 0},${(151 * s + 10) | 0})`; // rosa Nana
       ctx.fillStyle = col; ctx.strokeStyle = col;
       ctx.beginPath();
       ctx.moveTo(P[o], P[o + 1]); ctx.lineTo(P[o + 2], P[o + 3]); ctx.lineTo(P[o + 4], P[o + 5]);
