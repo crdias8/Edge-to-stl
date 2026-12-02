@@ -354,12 +354,31 @@
     }, 30);
   });
 
-  $('download').addEventListener('click', () => {
+  // Dentro do claude.ai o download direto é bloqueado: usa a capacidade "downloads" (que não aceita
+  // .stl, então o arquivo vai dentro de um .zip). Aberto localmente, baixa o .stl direto.
+  let downloadsApi = null;
+  if (window.claude && typeof window.claude.use === 'function') {
+    window.claude.use('downloads').then((d) => { downloadsApi = d; }).catch(() => {});
+  }
+
+  $('download').addEventListener('click', async () => {
     if (!state.stl) return;
+    const fname = `${state.name}.stl`;
+    if (downloadsApi) {
+      try {
+        const zip = C.makeZip([{ name: fname, data: new Uint8Array(state.stl) }]);
+        await downloadsApi.save({ filename: `${state.name}.zip`, data: new Blob([zip]) });
+        setStatus(`Salvo ${state.name}.zip (contém ${fname}).`, 'ok');
+      } catch (err) {
+        if (err && err.code === 'declined') setStatus('Download cancelado.');
+        else setStatus('Não foi possível salvar: ' + ((err && (err.message || err.code)) || err), 'err');
+      }
+      return;
+    }
     const blob = new Blob([state.stl], { type: 'model/stl' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `${state.name}.stl`;
+    a.download = fname;
     document.body.appendChild(a);
     a.click();
     a.remove();
