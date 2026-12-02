@@ -15,6 +15,7 @@ A coluna de ferramentas rola separada das imagens, e cada card pode ser recolhid
    - **Detectar fundo pela borda**: usa a cor predominante da borda da imagem;
    - **Cor do fundo**: escolhe uma cor e remove todos os pixels parecidos com ela;
    - **Tolerância de cor (%)**: quanto a cor pode variar e ainda ser fundo;
+   - **Transparência do fundo removido (%)**: quanto a imagem original aparece na área removida;
    - **Só a região ligada ao clique**: remove só a área contínua (desmarcado, remove a cor na imagem inteira);
    - **Contorno = tudo que não é fundo**: usa a remoção como contorno, ignorando o limiar.
 

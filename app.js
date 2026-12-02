@@ -135,12 +135,14 @@
     const d = o.data;
     const bg = state.bg;
     const cell = Math.max(4, Math.round(Math.max(w, h) / 80));
+    // opacidade da imagem original no fundo removido (0% de transparência = original intacta)
+    const alpha = 1 - Math.min(100, Math.max(0, +$('bgAlphaNum').value || 0)) / 100;
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const i = y * w + x;
         if (bg && bg[i]) { // fundo removido: imagem original semitransparente sobre quadriculado
           const c = ((((x / cell) | 0) + ((y / cell) | 0)) & 1) ? 200 : 245;
-          const a = 0.4;
+          const a = alpha;
           d[4 * i] = d[4 * i] * a + c * (1 - a);
           d[4 * i + 1] = d[4 * i + 1] * a + c * (1 - a);
           d[4 * i + 2] = d[4 * i + 2] * a + c * (1 - a);
@@ -503,6 +505,7 @@
   bindPair('blur', changed);
   bindPair('minArea', changed);
   bindPair('bgTol', () => { recomputeBg(); changed(); });
+  bindPair('bgAlpha', () => render());
 
   function setThrFromGray(t) {
     const pct = Math.round((t / 255) * 1000) / 10;
