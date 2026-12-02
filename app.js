@@ -781,6 +781,33 @@
     }
   }
 
+  // ------------------------------------------------------------ tema claro / escuro
+  const themeBtn = $('themeToggle');
+  const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  let savedTheme = null;
+  try { savedTheme = localStorage.getItem('nana.theme'); } catch (e) { /* sem armazenamento */ }
+  function currentTheme() {
+    const t = document.documentElement.getAttribute('data-theme');
+    if (t === 'dark' || t === 'light') return t;
+    return mq && mq.matches ? 'dark' : 'light';
+  }
+  function applyTheme(t) {
+    document.documentElement.setAttribute('data-theme', t);
+    themeBtn.setAttribute('aria-checked', String(t === 'dark'));
+    themeBtn.title = t === 'dark' ? 'Mudar para o tema claro' : 'Mudar para o tema escuro';
+    requestDraw();
+  }
+  if (savedTheme === 'dark' || savedTheme === 'light') applyTheme(savedTheme);
+  else themeBtn.setAttribute('aria-checked', String(currentTheme() === 'dark'));
+  themeBtn.addEventListener('click', () => {
+    const t = currentTheme() === 'dark' ? 'light' : 'dark';
+    applyTheme(t);
+    try { localStorage.setItem('nana.theme', t); } catch (e) { /* ignora */ }
+  });
+  if (mq && mq.addEventListener) mq.addEventListener('change', () => {
+    if (!document.documentElement.getAttribute('data-theme')) themeBtn.setAttribute('aria-checked', String(mq.matches));
+  });
+
   // ------------------------------------------------------------ cards recolhíveis
   const CHEV = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   let collapsedSaved = {};

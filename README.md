@@ -7,6 +7,7 @@ Funciona inteiro no navegador, sem instalação e sem internet: basta abrir o `i
 ## Como usar
 
 A coluna de ferramentas rola separada das imagens, e cada card pode ser recolhido pela setinha ao lado do título.
+No canto superior direito há um botão liga-desliga para o tema claro/escuro (a escolha fica salva no navegador).
 
 1. **Imagem**: clique na caixa (ou arraste/cole uma imagem). Aceita PNG, JPG, WEBP, BMP, GIF etc.
 2. **Remover fundo** (opcional):
