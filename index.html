@@ -20,6 +20,11 @@
   }
   :root[data-theme="dark"] { --bg: #1f140d; --panel: #2b1c13; --text: #f6ebe6; --brown: #f2c9b8; --pink: #ff9997; --pink-soft: #4a2a27;
       --muted: #c4a493; --line: #46301f; --accent: #ff9997; --accent-text: #2b1a10; --danger: #ff7b6e; --ok: #6fd39a; --canvas-bg: #140c07; }
+  /* escolha feita no botão de tema: tem prioridade sobre o sistema e sobre a página que hospeda o app */
+  html:root[data-nana-theme="light"] { color-scheme: light; --bg: #f7f7f7; --panel: #ffffff; --text: #4a2c17; --brown: #6f4120; --pink: #ff9997; --pink-soft: #ffe3e2;
+      --muted: #94735f; --line: #f0dedb; --accent: #6f4120; --accent-text: #fff; --danger: #c0392b; --ok: #2f8a56; --canvas-bg: #2b1a10; }
+  html:root[data-nana-theme="dark"] { color-scheme: dark; --bg: #1f140d; --panel: #2b1c13; --text: #f6ebe6; --brown: #f2c9b8; --pink: #ff9997; --pink-soft: #4a2a27;
+      --muted: #c4a493; --line: #46301f; --accent: #ff9997; --accent-text: #2b1a10; --danger: #ff7b6e; --ok: #6fd39a; --canvas-bg: #140c07; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 14px/1.5 "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); accent-color: var(--range); }
   header { padding: 14px 24px 12px; background: var(--bg); display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
