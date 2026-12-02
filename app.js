@@ -93,14 +93,47 @@
     return state.blurCache.g;
   }
 
+  /** true quando o contorno vem da remoção de fundo (e não do limiar sobre a imagem em cinza). */
+  function bgShapeMode() { return !!state.bg && $('bgOnly').checked; }
+
+  /** Forma "não-fundo" (0..1) desfocada pela suavização; em cache. */
+  function softShape() {
+    const r = Math.max(0, Math.round(+$('blurNum').value || 0));
+    const c = state.softCache;
+    if (c && c.bg === state.bg && c.r === r) return c.v;
+    const f = new Float32Array(state.bg.length);
+    for (let i = 0; i < f.length; i++) f[i] = state.bg[i] ? 0 : 1;
+    const v = C.blur(f, state.w, state.h, r);
+    state.softCache = { bg: state.bg, r, v };
+    return v;
+  }
+
+  function syncThrHint() {
+    $('thrHint').textContent = bgShapeMode()
+      ? 'Fundo removido: o limiar ajusta a borda da forma recortada (50% = borda original; maior aumenta, menor encolhe). A suavização arredonda a borda.'
+      : 'Pixels mais escuros que o limiar viram objeto (ou mais claros, com a opção abaixo).';
+  }
+
   // ------------------------------------------------------------ máscara
   function computeMask() {
     const { w, h } = state;
-    let m = C.threshold(blurredGray(), +$('thrNum').value * THR_SCALE, $('invert').checked);
     const bg = state.bg;
-    if (bg) {
-      const only = $('bgOnly').checked;
-      for (let i = 0; i < m.length; i++) m[i] = bg[i] ? 0 : (only ? 1 : m[i]);
+    const pct = +$('thrNum').value || 0;
+    const invert = $('invert').checked;
+    let m;
+    if (bgShapeMode()) {
+      // Fundo removido e "contorno = tudo que não é fundo": as ferramentas agem sobre a forma recortada.
+      // Suavização desfoca a forma; o limiar decide onde fica a borda (maior = contorno maior).
+      const soft = softShape();
+      const cut = 1 - pct / 100;
+      m = new Uint8Array(soft.length);
+      for (let i = 0; i < m.length; i++) {
+        const inside = pct >= 100 ? true : pct <= 0 ? false : soft[i] >= cut;
+        m[i] = inside !== invert ? 1 : 0;
+      }
+    } else {
+      m = C.threshold(blurredGray(), pct * THR_SCALE, invert);
+      if (bg) for (let i = 0; i < m.length; i++) if (bg[i]) m[i] = 0;
     }
     m = C.removeSmall(m, w, h, +$('minAreaNum').value);
     for (const p of state.polygons) C.fillPolygon(m, w, h, polygonPoints(p));
@@ -393,6 +426,13 @@
   function bgChanged() { recomputeBg(); renderBgList(); clearStl(); update(); }
 
   function recomputeBg() {
+    const had = !!state.bg;
+    recomputeBgInner();
+    // ao começar a remover o fundo, a borda volta ao ponto neutro (50%)
+    if (!had && state.bg && $('bgOnly').checked) { $('thr').value = 50; $('thrNum').value = 50; }
+    syncThrHint();
+  }
+  function recomputeBgInner() {
     if (!state.origData || (!state.bgEntries.length && !state.keep.length)) { state.bg = null; return; }
     if (!state.bgEntries.length) { state.bg = null; return; } // sem fundo marcado, nada a remover
     state.bg = C.backgroundMask(state.origData, state.bgEntries, state.keep, {
@@ -514,7 +554,8 @@
   for (const id of ['invert', 'fill', 'largest']) $(id).addEventListener('change', () => { clearStl(); update(); });
   $('otsu').addEventListener('click', () => {
     if (!state.gray) return;
-    setThrFromGray(C.otsu(blurredGray()));
+    if (bgShapeMode()) { $('thr').value = 50; $('thrNum').value = 50; }
+    else setThrFromGray(C.otsu(blurredGray()));
     clearStl(); update();
   });
   for (const id of ['widthMM', 'thick', 'height', 'side', 'mode']) {
@@ -770,5 +811,6 @@
   });
 
   syncPolyUi();
+  syncThrHint();
   updateInfo();
 })();

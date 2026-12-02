@@ -17,7 +17,10 @@ A coluna de ferramentas rola separada das imagens, e cada card pode ser recolhid
    - **Cor do fundo**: escolhe uma cor e remove todos os pixels parecidos com ela;
    - **Tolerância de cor (%)**: quanto a cor pode variar e ainda ser fundo;
    - **Só a região ligada ao clique**: remove só a área contínua (desmarcado, remove a cor na imagem inteira);
-   - **Contorno = tudo que não é fundo**: usa a remoção como contorno, ignorando o limiar.
+   - **Contorno = tudo que não é fundo**: usa a forma recortada como contorno. Nesse modo, no card Contorno,
+     o **limiar** ajusta a borda da forma (50% = borda original; maior aumenta, menor encolhe), a
+     **suavização** arredonda a borda e "objeto mais claro" inverte a seleção. Desmarcado, o limiar normal
+     é aplicado só sobre o que sobrou depois de remover o fundo.
 
    O fundo removido aparece semitransparente sobre um quadriculado. Há **Desfazer** e **Limpar**, e cada marcação pode ser apagada no "×".
 3. **Contorno**: o programa calcula um limiar automático (Otsu) e mostra:

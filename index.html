@@ -119,11 +119,11 @@
       <label class="row"><span>Cor do fundo</span><span class="num"><input id="bgColor" type="color" value="#ffffff"><button id="bgAddColor">Adicionar</button></span></label>
       <div id="bgList" class="chips"></div>
       <div class="slider">
-        <div class="top"><span>Tolerância de cor</span><span class="num"><input id="bgTolNum" type="number" min="0" max="100" step="0.5" value="15"> %</span></div>
-        <input id="bgTol" type="range" min="0" max="100" step="0.5" value="15">
+        <div class="top"><span>Tolerância de cor</span><span class="num"><input id="bgTolNum" type="number" min="0" max="100" step="0.5" value="10"> %</span></div>
+        <input id="bgTol" type="range" min="0" max="100" step="0.5" value="10">
       </div>
       <label class="row"><span>Só a região ligada ao clique</span><input id="bgContig" type="checkbox" checked></label>
-      <label class="row"><span>Contorno = tudo que não é fundo (ignora o limiar)</span><input id="bgOnly" type="checkbox" checked></label>
+      <label class="row"><span>Contorno = tudo que não é fundo</span><input id="bgOnly" type="checkbox" checked></label>
       <div class="btns">
         <button id="bgUndo" disabled>Desfazer</button>
         <button id="bgClear" disabled>Limpar</button>
@@ -137,6 +137,7 @@
         <div class="top"><span>Limiar</span><span class="num"><input id="thrNum" type="number" min="0" max="100" step="0.1" value="50"> %</span></div>
         <input id="thr" type="range" min="0" max="100" step="0.1" value="50">
       </div>
+      <p class="hint" id="thrHint"></p>
       <div class="btns"><button id="otsu">Limiar automático</button></div>
       <label class="row"><span>Objeto é mais claro que o fundo</span><input id="invert" type="checkbox"></label>
       <div class="slider">
