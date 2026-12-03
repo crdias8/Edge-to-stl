@@ -17,6 +17,8 @@ A versão anterior (1) continua disponível em [`versoes/v1/`](versoes/v1/)
 ## Como usar
 
 A coluna de ferramentas rola separada das imagens, e cada card pode ser recolhido pela setinha ao lado do título.
+Só uma ferramenta fica ativa por vez: recolher um card desliga a ferramenta dele, e acionar um controle de
+outro card (botão, caixa ou slider) desliga a ferramenta que estava em uso.
 No canto superior direito há um botão liga-desliga para o tema claro/escuro (a escolha fica salva no navegador).
 
 1. **Imagem**: clique na caixa (ou arraste/cole uma imagem). Aceita PNG, JPG, WEBP, BMP, GIF etc.

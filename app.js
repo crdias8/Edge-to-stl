@@ -963,10 +963,33 @@
     h2.addEventListener('click', () => {
       const c = !card.classList.contains('collapsed');
       apply(c);
+      if (c) cancelToolsIn(card); // card recolhido: a ferramenta dele deixa de valer
       collapsedSaved[key] = c;
       try { localStorage.setItem('edge2stl.collapsed', JSON.stringify(collapsedSaved)); } catch (e) { /* ignora */ }
     });
   });
+
+  // ------------------------------------------------------------ uma ferramenta por vez
+  const bgCard = $('bgPick').closest('section.card'), polyCard = polyBtn.closest('section.card');
+  /** Desliga as ferramentas ativas que ficam dentro de `card`. */
+  function cancelToolsIn(card) {
+    if (card === bgCard && state.bgTool) { setBgTool(null); render(); }
+    if (card === polyCard && state.drawing) cancelDrawing();
+  }
+  /** Desliga as ferramentas ativas de todos os cards, menos o `keep`. */
+  function cancelToolsExcept(keep) {
+    for (const card of [bgCard, polyCard]) if (card !== keep) cancelToolsIn(card);
+  }
+  // acionar qualquer outro controle (botão, caixa, slider, seleção) desliga a ferramenta de outro card;
+  // o título do card (recolher/abrir) é tratado acima
+  const aside = document.querySelector('aside');
+  const onOtherControl = (e) => {
+    const el = e.target.closest('button, input, select, #drop');
+    if (!el || el.closest('h2')) return;
+    cancelToolsExcept(el.closest('section.card'));
+  };
+  aside.addEventListener('click', onOtherControl, true);
+  aside.addEventListener('input', onOtherControl, true);
 
   syncPolyUi();
   syncThrHint();
