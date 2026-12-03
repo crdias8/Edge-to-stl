@@ -53,6 +53,8 @@ No canto superior direito há um botão liga-desliga para o tema claro/escuro (a
    (100% = imagem inteira no quadro; abaixo disso o quadro encolhe). Também funciona com Ctrl + roda do mouse.
    As duas imagens rolam juntas. A divisória entre as imagens e a pré-visualização 3D pode ser arrastada.
 4. **Polígono**: escolha **+ Aumentar área** ou **− Diminuir área**, e **Linhas (cliques)** ou **Mão livre**.
+   Escolher um desses botões já liga o desenho (e desliga "Clicar no fundo"/"Clicar no que fica").
+   O lado retirado/adicionado é o que fecha a **menor área**; se quiser o outro, use **Trocar lado do último**.
    O **arredondamento dos vértices** (0–100%) deixa a linha orgânica, sem cantos (vale também para os já desenhados).
 
    Mão livre: aperte o botão do mouse perto do contorno, arraste desenhando e solte perto do contorno.

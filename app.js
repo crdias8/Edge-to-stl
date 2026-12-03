@@ -305,13 +305,15 @@
   });
   // modo (aumentar/diminuir) e estilo (linhas/mão livre): botões de alternância
   for (const b of document.querySelectorAll('[data-polyop]')) {
-    b.addEventListener('click', () => { state.polyOp = b.dataset.polyop; syncPolyUi(); render(); });
+    // escolher o modo já liga o desenho (e desliga "clicar no fundo"/"clicar no que fica", que senão
+    // continuariam ativos e o clique na imagem removeria a cor do objeto como se fosse fundo)
+    b.addEventListener('click', () => { state.polyOp = b.dataset.polyop; if (!state.drawing) startDrawing(); else { syncPolyUi(); render(); } });
   }
   for (const b of document.querySelectorAll('[data-polystyle]')) {
     b.addEventListener('click', () => {
       state.polyStyle = b.dataset.polystyle;
       state.pts = []; state.stroke = null; state.startRef = null;
-      syncPolyUi(); render();
+      if (!state.drawing) startDrawing(); else { syncPolyUi(); render(); }
     });
   }
   window.addEventListener('keydown', (e) => {
@@ -322,7 +324,7 @@
   });
 
   function startDrawing() {
-    if (!state.mask) { setStatus('Carregue uma imagem primeiro.', 'err'); return; }
+    if (!state.mask) { setStatus('Carregue uma imagem primeiro.', 'err'); syncPolyUi(); return; }
     setBgTool(null);
     state.drawing = true; state.pts = []; state.stroke = null; state.startRef = null;
     state.loops = C.contourLoops(state.mask, state.w, state.h);
@@ -338,6 +340,10 @@
     const closed = s && s.border
       ? [C.closeAlongBorder(pts, state.w, state.h, false), C.closeAlongBorder(pts, state.w, state.h, true)]
       : C.closeAlongLoop(pts, s, e && !e.border ? e : null, state.loops);
+    // o lado escolhido é o que fecha a MENOR área (o pedaço cortado), e não o caminho mais curto
+    // pelo contorno: com contornos recortados (cabelo, dedos) o caminho curto pode ser o do corpo todo.
+    const area = (c) => Math.abs(C.signedArea(C.smoothPath(pts, roundAmount()).concat(c.slice(pts.length))));
+    if (area(closed[1]) < area(closed[0])) closed.reverse();
     const tails = closed.map((c) => c.slice(pts.length));
     state.polygons.push({ raw: pts.slice(), tails, flip: false, op: state.polyOp });
     state.drawing = false; state.pts = []; state.stroke = null;
@@ -561,7 +567,7 @@
     const two = window.innerWidth > 1100;
     const r = viewsEl.getBoundingClientRect();
     const gap = 16, pad = 26; // padding + borda do card
-    const head = (document.querySelector('.vhead') || { offsetHeight: 36 }).offsetHeight + 8;
+    const head = Math.max(30, ...[...document.querySelectorAll('.vhead')].map((e) => e.offsetHeight)) + 8;
     const cellW = two ? (r.width - gap) / 2 : r.width;
     let cellH;
     if (window.innerWidth <= 860) cellH = window.innerHeight * 0.6; // telas pequenas: tudo empilhado
@@ -571,6 +577,10 @@
 
   function layoutFrames() {
     if (!state.w) return;
+    // duas passadas: ao estreitar o card o título pode quebrar em duas linhas e roubar altura da imagem
+    layoutFramesOnce(); layoutFramesOnce();
+  }
+  function layoutFramesOnce() {
     const { bw, bh, cellW } = frameBox();
     const fit = Math.min(bw / state.w, bh / state.h);
     const cw = state.w * fit * state.zoom, ch = state.h * fit * state.zoom;
