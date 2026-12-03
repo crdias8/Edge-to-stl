@@ -1,8 +1,18 @@
-# Nana Tool
+# Nana Tool — versão 2.0
 
 Programa que pega uma imagem, encontra o contorno e gera um arquivo **STL** para impressão 3D.
 
 Funciona inteiro no navegador, sem instalação e sem internet: basta abrir o `index.html`.
+
+A versão anterior (1) continua disponível em [`versoes/v1/`](versoes/v1/)
+(on-line: https://crdias8.github.io/Edge-to-stl/versoes/v1/).
+
+## Novidades da versão 2.0
+
+- As duas imagens e a pré-visualização 3D cabem na tela sem rolagem; a divisória entre elas pode ser arrastada.
+- Zoom de 10% e 25% (o quadro e o card encolhem junto).
+- Polígono para **diminuir** a área, desenho **à mão livre** e **arredondamento dos vértices**.
+- **Fechar falhas do traço** e **ver a original em preto e branco**, para desenhos em fundo branco com preenchimento branco.
 
 ## Como usar
 
@@ -33,18 +43,27 @@ No canto superior direito há um botão liga-desliga para o tema claro/escuro (a
    - **Objeto é mais claro que o fundo**: inverte a seleção;
    - **Suavização (px)**: desfoca a imagem antes do limiar (bordas mais lisas, menos ruído);
    - **Manchas menores que (px²)**: apaga objetos pequenos;
-   - **Preencher o interior do contorno**: preenche os furos;
-   - **Somente o maior objeto**: descarta o resto.
+   - **Fechar falhas do traço (px)**: para objetos que são só um traço escuro (desenho em fundo branco com
+     preenchimento branco); fecha aberturas do traço até esse tamanho para o interior poder ser preenchido;
+   - **Ignorar contornos internos**: preenche o interior (some com olhos, boca e outros traços de dentro);
+   - **Somente o maior objeto**: descarta o resto;
+   - **Ver a original em preto e branco**: mostra a imagem como o limiar a enxerga.
 
-   **Zoom**: no canto de cada imagem há lupas de aumentar e diminuir e um botão de ajustar à tela
-   (também funciona com Ctrl + roda do mouse). As duas imagens rolam juntas.
-4. **Aumentar polígono**: clique no botão e depois:
+   **Zoom**: no título de cada imagem há lupas de aumentar e diminuir (de 10% a 800%) e um botão de ajustar
+   (100% = imagem inteira no quadro; abaixo disso o quadro encolhe). Também funciona com Ctrl + roda do mouse.
+   As duas imagens rolam juntas. A divisória entre as imagens e a pré-visualização 3D pode ser arrastada.
+4. **Polígono**: escolha **+ Aumentar área** ou **− Diminuir área**, e **Linhas (cliques)** ou **Mão livre**.
+   O **arredondamento dos vértices** (0–100%) deixa a linha orgânica, sem cantos (vale também para os já desenhados).
+
+   Mão livre: aperte o botão do mouse perto do contorno, arraste desenhando e solte perto do contorno.
+
+   Linhas: clique em **Desenhar** e depois:
    - clique em um ponto do **contorno** (linha vermelha) — o ponto gruda no contorno mais próximo;
    - se quiser, clique fora da linha para pontos intermediários;
    - termine clicando **em cima** do contorno (aparece um círculo amarelo). Dá para fechar só com
      dois pontos, os dois sobre o contorno. Também dá para usar **Concluir**.
 
-   A área entre o polígono e o contorno é adicionada à imagem preta. Ela é fechada pelo caminho
+   A área entre o polígono e o contorno é adicionada à imagem preta (ou retirada, no modo diminuir). Ela é fechada pelo caminho
    mais curto ao longo do contorno; se quiser o outro lado, use **Trocar lado do último**.
    Também dá para **desfazer** e **limpar**. Atalhos: `Esc` cancela e `Backspace` apaga o último ponto.
 5. **STL**:

@@ -869,9 +869,60 @@
     return out;
   }
 
+  /**
+   * Fecha falhas de até ~2r px no traço (fechamento morfológico: dilata r, depois erode r).
+   * Só acrescenta pixels; assim um contorno com pequenas aberturas volta a ter interior.
+   */
+  function closeGaps(mask, w, h, r) {
+    if (!(r > 0)) return mask;
+    const d1 = edt(mask, w, h);
+    const outside = new Uint8Array(mask.length);
+    for (let i = 0; i < mask.length; i++) outside[i] = d1[i] > r ? 1 : 0;
+    const d2 = edt(outside, w, h);
+    const out = Uint8Array.from(mask);
+    for (let i = 0; i < mask.length; i++) if (d2[i] > r) out[i] = 1;
+    return out;
+  }
+
+  /** Remove pontos a menos de `minDist` do anterior (o último ponto é mantido). */
+  function decimate(pts, minDist) {
+    if (pts.length < 3) return pts.slice();
+    const out = [pts[0]];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const a = out[out.length - 1], p = pts[i];
+      if (Math.hypot(p[0] - a[0], p[1] - a[1]) >= minDist) out.push(p);
+    }
+    const last = pts[pts.length - 1], a = out[out.length - 1];
+    if (out.length > 1 && Math.hypot(last[0] - a[0], last[1] - a[1]) < minDist * 0.5) out.pop();
+    out.push(last);
+    return out;
+  }
+
+  /**
+   * Arredonda os vértices de uma linha aberta (Chaikin), mantendo o primeiro e o último ponto.
+   * amount 0..1: 0 = sem arredondar; 1 = curva bem suave.
+   */
+  function smoothPath(pts, amount) {
+    if (!(amount > 0) || pts.length < 3) return pts.slice();
+    const r = 0.25 * Math.min(1, amount);
+    let p = pts;
+    for (let it = 0; it < 5; it++) {
+      const n = p.length, q = [p[0]];
+      for (let i = 0; i < n - 1; i++) {
+        const a = p[i], b = p[i + 1];
+        if (i > 0) q.push([a[0] + (b[0] - a[0]) * r, a[1] + (b[1] - a[1]) * r]);
+        if (i < n - 2) q.push([b[0] + (a[0] - b[0]) * r, b[1] + (a[1] - b[1]) * r]);
+      }
+      q.push(p[n - 1]);
+      p = q;
+      if (p.length > 20000) break;
+    }
+    return p;
+  }
+
   const api = {
     toGray, blur, otsu, threshold, components, removeSmall, keepLargest, fillHoles, fillPolygon,
-    pixelColor, borderColor, backgroundMask, snapToBorder, borderDistance, closeAlongBorder, contourLoops, nearestOnLoops, closeAlongLoop, edt, signedDistance, marchingSquares,
+    pixelColor, borderColor, backgroundMask, snapToBorder, borderDistance, closeAlongBorder, contourLoops, nearestOnLoops, closeAlongLoop, edt, closeGaps, decimate, smoothPath, signedDistance, marchingSquares,
     simplifyClosed, signedArea, nestLoops, triangulate, buildMesh, toBinarySTL, makeZip,
   };
   root.EdgeCore = api;

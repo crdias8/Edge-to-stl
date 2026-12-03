@@ -13,7 +13,10 @@
     gray: null,            // tons de cinza
     blurCache: { r: -1, g: null },
     mask: null,
-    polygons: [],          // [{ raw: [[x,y]...], flip: bool }]
+    polygons: [],          // [{ raw: [[x,y]...], tails: [caminhoCurto, outroLado], flip, op: 'add'|'sub' }]
+    polyOp: 'add',         // 'add' aumenta a área, 'sub' diminui
+    polyStyle: 'lines',    // 'lines' (cliques) | 'free' (mão livre)
+    stroke: null,          // traço à mão livre em andamento
     drawing: false,
     pts: [],
     mouse: null,           // [x,y] em coordenadas da máscara
@@ -136,15 +139,22 @@
       if (bg) for (let i = 0; i < m.length; i++) if (bg[i]) m[i] = 0;
     }
     m = C.removeSmall(m, w, h, +$('minAreaNum').value);
-    for (const p of state.polygons) C.fillPolygon(m, w, h, polygonPoints(p));
+    state.base = m; // preto e branco "puro" (limiar), antes de fechar falhas e preencher
+    const gap = Math.max(0, +$('gapNum').value || 0);
+    if (gap > 0) m = C.closeGaps(m, w, h, gap / 2);
+    for (const p of state.polygons) if (p.op !== 'sub') C.fillPolygon(m, w, h, polygonPoints(p), 1);
     if ($('fill').checked) m = C.fillHoles(m, w, h);
+    for (const p of state.polygons) if (p.op === 'sub') C.fillPolygon(m, w, h, polygonPoints(p), 0);
     if ($('largest').checked) m = C.keepLargest(m, w, h);
     state.mask = m;
     if (state.drawing) state.loops = C.contourLoops(m, w, h);
   }
 
+  /** Arredondamento dos vértices (0..1), do slider. */
+  function roundAmount() { return Math.min(100, Math.max(0, +$('polyRoundNum').value || 0)) / 100; }
+
   function polygonPoints(p) {
-    return p.closed[p.flip ? 1 : 0];
+    return C.smoothPath(p.raw, roundAmount()).concat(p.tails[p.flip ? 1 : 0]);
   }
 
   let pending = false;
@@ -166,6 +176,10 @@
     // original + contorno vermelho
     const o = new ImageData(new Uint8ClampedArray(state.origData.data), w, h);
     const d = o.data;
+    if ($('bwView').checked && state.base) { // imagem convertida em preto e branco pelo limiar
+      const b = state.base;
+      for (let i = 0; i < b.length; i++) { const c = b[i] ? 0 : 255; d[4 * i] = d[4 * i + 1] = d[4 * i + 2] = c; }
+    }
     const bg = state.bg;
     const cell = Math.max(4, Math.round(Math.max(w, h) / 80));
     // opacidade da imagem original no fundo removido (0% de transparência = original intacta)
@@ -228,9 +242,9 @@
     // polígonos já adicionados (contorno tracejado)
     ctx.setLineDash([6 * s, 4 * s]);
     ctx.lineWidth = 1.5 * s;
-    ctx.strokeStyle = 'rgba(0, 200, 255, 0.85)';
     for (const p of state.polygons) {
       const pts = polygonPoints(p);
+      ctx.strokeStyle = p.op === 'sub' ? 'rgba(255, 150, 40, 0.95)' : 'rgba(0, 200, 255, 0.85)';
       ctx.beginPath();
       pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
       ctx.closePath();
@@ -238,17 +252,29 @@
     }
     ctx.setLineDash([]);
     if (state.drawing) {
-      const snap = snapCandidate();
-      ctx.strokeStyle = '#00e0ff';
-      ctx.fillStyle = '#00e0ff';
+      const free = state.polyStyle === 'free';
+      const snap = free ? (state.stroke ? null : (state.mouse ? snapRef(...state.mouse) : null)) : snapCandidate();
+      const col = state.polyOp === 'sub' ? '#ff9a2e' : '#00e0ff';
+      ctx.strokeStyle = col;
+      ctx.fillStyle = col;
       ctx.lineWidth = 2 * s;
-      if (state.pts.length) {
+      ctx.lineCap = 'round';
+      const raw = free ? (state.stroke || []) : state.pts;
+      if (raw.length) {
+        const tip = free ? null : (snap ? [snap.x, snap.y] : state.mouse);
+        const line = C.smoothPath(tip ? raw.concat([tip]) : raw, roundAmount());
+        if (free && state.stroke && state.mouse) { // onde o traço vai grudar ao soltar
+          const e = snapRef(...state.stroke[state.stroke.length - 1]);
+          line.push([e.x, e.y]);
+        }
         ctx.beginPath();
-        state.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-        const tip = snap ? [snap.x, snap.y] : state.mouse;
-        if (tip) ctx.lineTo(tip[0], tip[1]);
+        line.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
         ctx.stroke();
-        for (const [x, y] of state.pts) { ctx.beginPath(); ctx.arc(x, y, 3.5 * s, 0, 2 * Math.PI); ctx.fill(); }
+        if (!free) {
+          ctx.globalAlpha = 0.45; // vértices de controle (a linha passa arredondada perto deles)
+          for (const [x, y] of state.pts) { ctx.beginPath(); ctx.arc(x, y, 3.5 * s, 0, 2 * Math.PI); ctx.fill(); }
+          ctx.globalAlpha = 1;
+        }
       }
       if (snap) {
         ctx.strokeStyle = '#ffd400';
@@ -277,6 +303,17 @@
     const p = state.polygons[state.polygons.length - 1];
     if (p) { p.flip = !p.flip; afterPolyChange(); }
   });
+  // modo (aumentar/diminuir) e estilo (linhas/mão livre): botões de alternância
+  for (const b of document.querySelectorAll('[data-polyop]')) {
+    b.addEventListener('click', () => { state.polyOp = b.dataset.polyop; syncPolyUi(); render(); });
+  }
+  for (const b of document.querySelectorAll('[data-polystyle]')) {
+    b.addEventListener('click', () => {
+      state.polyStyle = b.dataset.polystyle;
+      state.pts = []; state.stroke = null; state.startRef = null;
+      syncPolyUi(); render();
+    });
+  }
   window.addEventListener('keydown', (e) => {
     if (state.bgTool && e.key === 'Escape') { setBgTool(null); render(); return; }
     if (!state.drawing) return;
@@ -287,38 +324,48 @@
   function startDrawing() {
     if (!state.mask) { setStatus('Carregue uma imagem primeiro.', 'err'); return; }
     setBgTool(null);
-    state.drawing = true; state.pts = []; state.startRef = null;
+    state.drawing = true; state.pts = []; state.stroke = null; state.startRef = null;
     state.loops = C.contourLoops(state.mask, state.w, state.h);
     syncPolyUi(); render();
   }
   function cancelDrawing() {
-    state.drawing = false; state.pts = [];
+    state.drawing = false; state.pts = []; state.stroke = null;
     syncPolyUi(); render();
   }
-  function commitPolygon(endRef) {
+  /** Fecha o traço `pts` (do contorno ao contorno) seguindo o contorno e guarda o polígono. */
+  function commitPolygon(endRef, pts = state.pts) {
     const s = state.startRef, e = endRef;
     const closed = s && s.border
-      ? [C.closeAlongBorder(state.pts, state.w, state.h, false), C.closeAlongBorder(state.pts, state.w, state.h, true)]
-      : C.closeAlongLoop(state.pts, s, e && !e.border ? e : null, state.loops);
-    state.polygons.push({ closed, flip: false });
-    state.drawing = false; state.pts = [];
+      ? [C.closeAlongBorder(pts, state.w, state.h, false), C.closeAlongBorder(pts, state.w, state.h, true)]
+      : C.closeAlongLoop(pts, s, e && !e.border ? e : null, state.loops);
+    const tails = closed.map((c) => c.slice(pts.length));
+    state.polygons.push({ raw: pts.slice(), tails, flip: false, op: state.polyOp });
+    state.drawing = false; state.pts = []; state.stroke = null;
     afterPolyChange();
   }
   function afterPolyChange() { syncPolyUi(); clearStl(); update(); }
 
   function syncPolyUi() {
+    const free = state.polyStyle === 'free', sub = state.polyOp === 'sub';
+    for (const b of document.querySelectorAll('[data-polyop]')) b.classList.toggle('active', b.dataset.polyop === state.polyOp);
+    for (const b of document.querySelectorAll('[data-polystyle]')) b.classList.toggle('active', b.dataset.polystyle === state.polyStyle);
     polyBtn.classList.toggle('active', state.drawing);
-    polyBtn.textContent = state.drawing ? 'Desenhando… (Esc cancela)' : 'Aumentar polígono';
-    $('polyFinish').disabled = !(state.drawing && state.pts.length >= 2);
+    polyBtn.textContent = state.drawing ? 'Desenhando… (Esc cancela)' : (sub ? 'Desenhar (diminuir área)' : 'Desenhar (aumentar área)');
+    $('polyFinish').disabled = !(state.drawing && !free && state.pts.length >= 2);
     $('polyCancel').disabled = !state.drawing;
     const has = state.polygons.length > 0;
     $('polyUndo').disabled = $('polyFlip').disabled = $('polyClear').disabled = !has || state.drawing;
     for (const cv of [cvOrig, cvMask]) cv.classList.toggle('drawing', state.drawing || !!state.bgTool);
+    const effect = sub ? 'A área entre a linha e o contorno é retirada da imagem preta.' : 'A área entre a linha e o contorno é adicionada à imagem preta.';
     $('polyHint').textContent = !state.drawing
-      ? 'Clique em um ponto do contorno (linha vermelha) e termine clicando de novo sobre o contorno — com ou sem pontos intermediários. A área entre o polígono e o contorno é adicionada à imagem preta.'
-      : state.pts.length === 0
-        ? 'Clique no contorno (linha vermelha) para o primeiro ponto — ele gruda no ponto mais próximo do contorno.'
-        : 'Clique em cima do contorno (aparece o círculo amarelo) para terminar — dá para fechar já com dois pontos. Clique fora da linha para adicionar pontos intermediários. Backspace remove o último ponto.';
+      ? (free
+        ? 'Mão livre: comece em cima do contorno (linha vermelha), arraste desenhando e solte perto do contorno. ' + effect
+        : 'Clique em um ponto do contorno (linha vermelha) e termine clicando de novo sobre o contorno — com ou sem pontos intermediários. ' + effect)
+      : free
+        ? 'Pressione o botão do mouse perto do contorno, arraste desenhando e solte perto do contorno. O começo e o fim grudam no contorno mais próximo.'
+        : state.pts.length === 0
+          ? 'Clique no contorno (linha vermelha) para o primeiro ponto — ele gruda no ponto mais próximo do contorno.'
+          : 'Clique em cima do contorno (aparece o círculo amarelo) para terminar — dá para fechar já com dois pontos. Clique fora da linha para adicionar pontos intermediários. Backspace remove o último ponto.';
   }
 
   function toMaskCoords(e, cv) {
@@ -348,15 +395,45 @@
   }
 
   for (const cv of [cvOrig, cvMask]) {
-    cv.addEventListener('mousemove', (e) => {
+    cv.addEventListener('pointermove', (e) => {
       if (!state.drawing) return;
       state.mouse = toMaskCoords(e, cv);
+      if (state.stroke) {
+        const last = state.stroke[state.stroke.length - 1];
+        if (Math.hypot(state.mouse[0] - last[0], state.mouse[1] - last[1]) >= 1.5 * lineScale(cv)) state.stroke.push(state.mouse);
+      }
       render();
     });
-    cv.addEventListener('mouseleave', () => { if (state.drawing) { state.mouse = null; render(); } });
+    cv.addEventListener('pointerleave', () => { if (state.drawing && !state.stroke) { state.mouse = null; render(); } });
+    // mão livre: aperta no contorno, arrasta e solta
+    cv.addEventListener('pointerdown', (e) => {
+      if (!state.drawing || state.polyStyle !== 'free' || state.bgTool || e.button !== 0) return;
+      e.preventDefault();
+      cv.setPointerCapture(e.pointerId);
+      const p = toMaskCoords(e, cv);
+      const s = snapRef(p[0], p[1]);
+      state.startRef = s;
+      state.stroke = [[s.x, s.y], p];
+      render();
+    });
+    const endStroke = (e) => {
+      if (!state.stroke) return;
+      const sc = lineScale(cv);
+      const pts = C.decimate(state.stroke, 4 * sc);
+      state.stroke = null;
+      const last = pts[pts.length - 1];
+      const end = snapRef(last[0], last[1]);
+      const len = pts.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+      if (len < 6 * sc || Math.hypot(end.x - pts[0][0], end.y - pts[0][1]) < 2 * sc) { render(); return; } // traço curto demais
+      if (end.d > 1e-6) pts.push([end.x, end.y]); else pts[pts.length - 1] = [end.x, end.y];
+      commitPolygon(end, pts);
+      if (e && e.pointerId != null && cv.hasPointerCapture(e.pointerId)) cv.releasePointerCapture(e.pointerId);
+    };
+    cv.addEventListener('pointerup', endStroke);
+    cv.addEventListener('pointercancel', () => { state.stroke = null; render(); });
     cv.addEventListener('click', (e) => {
       if (state.bgTool) { bgClick(toMaskCoords(e, cv)); return; }
-      if (!state.drawing) return;
+      if (!state.drawing || state.polyStyle === 'free') return;
       state.mouse = toMaskCoords(e, cv);
       const snap = snapCandidate();
       if (state.pts.length === 0) {
@@ -473,25 +550,53 @@
     $('bgClear').disabled = !has;
   }
 
-  // ------------------------------------------------------------ zoom
-  const ZOOMS = [0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
+  // ------------------------------------------------------------ zoom e tamanho dos quadros
+  // 100% = a imagem inteira cabe no quadro. Abaixo de 100% o quadro (e o card) encolhe junto.
+  const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
   const scrollers = [...document.querySelectorAll('.scroller')];
-  /** A janela de cada imagem tem a altura da imagem inteira (limitada a 72% da tela), em qualquer zoom. */
-  function fitScrollerHeight() {
+  const viewsEl = document.querySelector('.views');
+
+  /** Espaço disponível para cada imagem (largura × altura em px de tela). */
+  function frameBox() {
+    const two = window.innerWidth > 1100;
+    const r = viewsEl.getBoundingClientRect();
+    const gap = 16, pad = 26; // padding + borda do card
+    const head = (document.querySelector('.vhead') || { offsetHeight: 36 }).offsetHeight + 8;
+    const cellW = two ? (r.width - gap) / 2 : r.width;
+    let cellH;
+    if (window.innerWidth <= 860) cellH = window.innerHeight * 0.6; // telas pequenas: tudo empilhado
+    else cellH = two ? r.height : (r.height - gap) / 2;
+    return { bw: Math.max(40, cellW - pad), bh: Math.max(40, cellH - pad - head), cellW };
+  }
+
+  function layoutFrames() {
     if (!state.w) return;
+    const { bw, bh, cellW } = frameBox();
+    const fit = Math.min(bw / state.w, bh / state.h);
+    const cw = state.w * fit * state.zoom, ch = state.h * fit * state.zoom;
     for (const sc of scrollers) {
-      sc.style.height = Math.round(Math.min((sc.clientWidth * state.h) / state.w, window.innerHeight * 0.72)) + 'px';
+      const cv = sc.querySelector('canvas');
+      cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
+      sc.style.width = Math.min(cw, bw) + 'px';
+      sc.style.height = Math.min(ch, bh) + 'px';
+      // o card acompanha o quadro (com um mínimo para o título e as lupas)
+      sc.closest('.view').style.width = Math.min(cellW, Math.max(230, Math.min(cw, bw) + 26)) + 'px';
     }
   }
 
+  let relayout = 0;
+  if (window.ResizeObserver) new ResizeObserver(() => {
+    cancelAnimationFrame(relayout);
+    relayout = requestAnimationFrame(() => { layoutFrames(); render(); });
+  }).observe(viewsEl);
+
   function setZoom(z, anchor) {
-    fitScrollerHeight();
     // mantém o ponto central (ou o ponto sob o mouse) no lugar
     const ref = scrollers[0];
     const ax = anchor ? anchor[0] : ref.clientWidth / 2, ay = anchor ? anchor[1] : ref.clientHeight / 2;
     const fx = (ref.scrollLeft + ax) / (ref.scrollWidth || 1), fy = (ref.scrollTop + ay) / (ref.scrollHeight || 1);
     state.zoom = z;
-    for (const cv of [cvOrig, cvMask]) cv.style.width = (z * 100) + '%';
+    layoutFrames();
     for (const sc of scrollers) {
       sc.scrollLeft = fx * sc.scrollWidth - ax;
       sc.scrollTop = fy * sc.scrollHeight - ay;
@@ -546,6 +651,8 @@
   bindPair('thr', changed);
   bindPair('blur', changed);
   bindPair('minArea', changed);
+  bindPair('gap', changed);
+  bindPair('polyRound', () => { clearStl(); update(); });
   bindPair('bgTol', () => { recomputeBg(); changed(); });
   bindPair('bgAlpha', () => render());
 
@@ -553,7 +660,7 @@
     const pct = Math.round((t / 255) * 1000) / 10;
     $('thr').value = pct; $('thrNum').value = pct;
   }
-  for (const id of ['invert', 'fill', 'largest']) $(id).addEventListener('change', () => { clearStl(); update(); });
+  for (const id of ['invert', 'fill', 'largest', 'bwView']) $(id).addEventListener('change', () => { clearStl(); update(); });
   $('otsu').addEventListener('click', () => {
     if (!state.gray) return;
     if (bgShapeMode()) { $('thr').value = 50; $('thrNum').value = 50; }
@@ -563,7 +670,40 @@
   for (const id of ['widthMM', 'thick', 'height', 'side', 'mode']) {
     $(id).addEventListener('input', () => { clearStl(); updateInfo(); });
   }
-  window.addEventListener('resize', () => { fitScrollerHeight(); render(); });
+  window.addEventListener('resize', () => { layoutFrames(); render(); });
+
+  // divisória arrastável entre as imagens e a pré-visualização 3D
+  const splitter = $('splitter'), mainEl = document.querySelector('main');
+  function setSplit(frac, save) {
+    frac = Math.min(0.85, Math.max(0.2, frac));
+    mainEl.style.setProperty('--split', (frac * 100).toFixed(1) + '%');
+    layoutFrames(); render(); requestDraw();
+    if (save) try { localStorage.setItem('nana.split', String(frac)); } catch (e) { /* ignora */ }
+  }
+  try { const v = +localStorage.getItem('nana.split'); if (v > 0) mainEl.style.setProperty('--split', (Math.min(0.85, Math.max(0.2, v)) * 100).toFixed(1) + '%'); } catch (e) { /* ignora */ }
+  splitter.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    splitter.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      const r = mainEl.getBoundingClientRect();
+      setSplit((ev.clientY - r.top - 16) / (r.height - 32), false);
+    };
+    const up = (ev) => {
+      splitter.removeEventListener('pointermove', move);
+      splitter.removeEventListener('pointerup', up);
+      move(ev);
+      const r = mainEl.getBoundingClientRect();
+      setSplit((ev.clientY - r.top - 16) / (r.height - 32), true);
+    };
+    splitter.addEventListener('pointermove', move);
+    splitter.addEventListener('pointerup', up);
+  });
+  splitter.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    const cur = parseFloat(getComputedStyle(mainEl).getPropertyValue('--split')) || 60;
+    setSplit(cur / 100 + (e.key === 'ArrowUp' ? -0.05 : 0.05), true);
+  });
 
   function updateInfo() {
     const wall = $('mode').value === 'wall';

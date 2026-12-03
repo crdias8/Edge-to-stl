@@ -37,6 +37,7 @@
   .logo .nana { color: var(--pink); display: block; line-height: 0; }
   .logo .nana-mark { display: block; height: 34px; width: auto; }
   .logo .tool { color: var(--brown); font-size: 16px; letter-spacing: .6em; margin-top: 3px; padding-left: 3px; }
+  .logo .ver { color: var(--muted); font-family: "Nunito", system-ui, sans-serif; font-size: 11px; font-weight: 600; letter-spacing: .08em; margin-top: 4px; padding-left: 3px; line-height: 1; }
   .theme-toggle { margin-left: auto; position: relative; display: inline-flex; align-items: center; justify-content: space-between; gap: 0; width: 64px; height: 32px; padding: 0 8px; border-radius: 999px; background: var(--pink-soft); border: 1px solid var(--line); color: var(--brown); }
   .theme-toggle:hover:not(:disabled) { background: var(--pink-soft); border-color: var(--pink); }
   .theme-toggle .knob { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--panel); box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s; }
@@ -60,6 +61,10 @@
     body { display: block; }
     .layout { display: block; }
     aside, main { overflow: visible; padding: 16px; }
+    main .views { height: auto !important; }
+    .splitter { display: none !important; }
+    main .view3d { flex: none; }
+    main #preview3d { flex: none; height: 360px; }
   }
   section.card h2 { display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none; }
   section.card .chev { width: 26px; height: 26px; padding: 0; border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; border-radius: 6px; }
@@ -90,15 +95,24 @@
   .hint { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
   #drop { border: 2px dashed var(--pink); background: color-mix(in srgb, var(--pink-soft) 45%, transparent); border-radius: 14px; padding: 16px; text-align: center; color: var(--muted); cursor: pointer; }
   #drop.over { border-color: var(--brown); color: var(--brown); }
-  main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-  main > * { flex: none; }
-  .views { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  @media (max-width: 1100px) { .views { grid-template-columns: 1fr; } }
-  .view { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px 12px; min-width: 0; }
+  /* as imagens e a pré-visualização 3D dividem a altura da tela (divisória arrastável) */
+  main { display: flex; flex-direction: column; gap: 0; min-width: 0; --split: 60%; }
+  .views { flex: none; height: calc(var(--split) - 8px); min-height: 120px; display: flex; gap: 16px; align-items: flex-start; }
+  @media (max-width: 1100px) { .views { flex-direction: column; } }
+  .splitter { flex: none; height: 16px; cursor: row-resize; display: grid; place-items: center; touch-action: none; }
+  .splitter::before { content: ""; width: 56px; height: 5px; border-radius: 999px; background: var(--line); transition: background .15s; }
+  .splitter:hover::before, .splitter:focus-visible::before { background: var(--pink); }
+  .splitter:focus-visible { outline: none; }
+  .view3d { flex: 1; min-height: 120px; display: flex; flex-direction: column; }
+  .view { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px 12px; min-width: 0; max-width: 100%; }
+  .view .vhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+  .view .vhead h3 { margin: 2px; }
   .view h3 { margin: 2px 2px 10px; font-family: "Quicksand", "Nunito", system-ui, sans-serif; font-size: 15px; color: var(--brown); font-weight: 700; text-transform: lowercase; letter-spacing: .04em; }
   .view h3 small { font-family: "Nunito", system-ui, sans-serif; color: var(--muted); font-weight: 400; letter-spacing: 0; }
-  .view canvas { display: block; width: 100%; max-width: none; height: auto; background: var(--canvas-bg); border-radius: 6px; image-rendering: auto; }
-  .view canvas.drawing { cursor: crosshair; }
+  .view canvas { display: block; width: 100%; max-width: none; height: auto; touch-action: pan-x pan-y; background: var(--canvas-bg); border-radius: 6px; image-rendering: auto; }
+  .view canvas.drawing { cursor: crosshair; touch-action: none; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; gap: 2px; margin-top: 6px; }
+  .seg button { border: 0; padding: 5px 12px; font-size: 13px; }
   .muted { color: var(--muted); font-weight: normal; }
   .slider .top { gap: 8px; align-items: center; }
   .num { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
@@ -109,12 +123,12 @@
   .chip i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line); display: inline-block; }
   .chip button { padding: 0 6px; border: 0; background: transparent; line-height: 1.4; }
   .cwrap { position: relative; }
-  .scroller { overflow: auto; max-height: 72vh; border-radius: 10px; background: var(--canvas-bg); }
+  .scroller { overflow: auto; border-radius: 10px; background: var(--canvas-bg); max-width: 100%; }
   .scroller canvas { border-radius: 0; }
-  .zoombar { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; align-items: center; padding: 4px; border-radius: 999px; background: color-mix(in srgb, var(--panel) 90%, transparent); border: 1px solid var(--line); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
-  .zoombar button { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; }
+  .zoombar { display: flex; gap: 3px; align-items: center; padding: 2px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); }
+  .zoombar button { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border: 0; }
   .zlabel { font-size: 12px; color: var(--muted); min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
-  #preview3d { width: 100%; height: 420px; border-radius: 10px; background: var(--canvas-bg); position: relative; overflow: hidden; }
+  #preview3d { width: 100%; flex: 1; min-height: 80px; border-radius: 10px; background: var(--canvas-bg); position: relative; overflow: hidden; }
   #status { font-size: 13px; color: var(--muted); min-height: 1.4em; }
   #status.err { color: var(--danger); }
   #status.ok { color: var(--ok); }
@@ -123,7 +137,7 @@
 </head>
 <body>
 <header>
-  <h1 class="logo" aria-label="Nana Tool"><span class="nana"><svg class="nana-mark" viewBox="0 0 1418 374" role="img" aria-label="nana"><path fill="currentColor" fill-rule="evenodd" d="M128.1 6.5L152.5 6.1L171.5 8.3L181.5 10.3L193.5 14.3L213.5 23.4L229.5 34.4L237.5 41.5L245.9 50.5L253.6 60.5L258.6 68.5L267.4 85.5L271.6 96.5L275.6 110.5L279.6 132.5L280.6 150.5L280.8 354.5L280.8 362.5L280.2 363.5L238.5 363.9L235.5 363.8L234.2 362.5L234.1 148.5L232 127.5L230 117.5L223.5 99L217.5 88L213.5 82.2L202.5 70.2L192.6 62.5L181.5 56.4L170.5 52.5L159.5 50L144.5 48.9L127.5 50L117.5 52.3L101.9 58.5L92.5 64.3L86.6 68.5L75.6 80.5L69.9 88.5L64.4 98.5L60.7 107.5L56.3 122.5L54.2 133.5L53 149.5L53 362.5L52.5 363.5L49.5 363.9L11.5 363.9L6.5 363.3L6.4 149.5L8.5 126.5L12.3 107.5L16.4 94.5L20.3 84.5L28.4 68.5L36.4 56.5L48.9 42.5L60.5 32.3L68.7 26.5L79.5 20.4L93.1 14.5L107.5 10.2ZM495.8 6.5L523.5 6.2L549.5 10.2L573.5 18.5L591.5 28.2L605.5 38.4L613.5 45.6L621.8 54.5L629.8 64.5L635.9 73.5L647.5 95.1L655.8 116.5L659.5 130.5L663.6 152.5L665.8 174.5L666.3 355.5L666.2 362.5L665.5 363.7L623.5 363.5L622.9 361.5L622.1 301.5L621.5 296.4L615.6 307.5L609.5 316.5L603.5 324.6L596.5 332.4L581.5 345.7L565.5 355.8L552.5 361.6L541.4 365.5L532.5 367.7L516.5 370L495.5 370L486.5 369.4L476.5 367.7L467.5 365.7L455.5 361.8L437.5 353.5L427.7 347.5L414.5 337.5L398.5 321.5L384.4 302.5L376.5 288.5L368.5 270.5L364.5 259L360.3 243.5L356.4 220.5L354.8 194.5L354.8 178.5L356.1 159.5L358.3 144.5L364.5 119L372.5 97.5L384.3 75.5L396.4 58.5L412 42.5L424.6 32.5L437 24.5L449 18.5L459.5 14.3L472.5 10.5ZM875.5 6.5L901.5 6.2L917.5 8.1L927.5 10.4L940.5 14.4L958 22.5L973.5 32.4L981.5 39.2L990.6 48.5L995 53.5L1003.5 65.6L1007.7 72.5L1014 85.5L1019.5 100.9L1023.7 116.5L1025.7 129.5L1027.4 148.5L1027.7 358.5L1027.6 362.5L1026.9 363.5L983.5 363.9L981.6 363.5L980.6 361.5L980.5 149.5L979.7 133.5L977.5 122.5L975.4 113.5L970 99.5L964.1 88.5L957.5 79.3L949.5 70.7L939.5 63L931.5 58.2L917.5 52.3L906.5 50.1L891.5 48.9L875.5 49.9L865.5 52L852.6 56.5L838.5 64.5L828.5 73.1L821.9 80.5L816.5 88.1L810.5 99.2L804 117.5L800.7 133.5L799.9 145.5L799.8 362.5L799.2 363.5L796.5 363.9L755.5 363.9L753.3 363.5L752.8 362.5L752.8 149.5L754.4 130.5L756.3 118.5L760.5 101.5L766.4 85.5L774.4 69.5L777.5 64.5L788.8 49.5L795.2 42.5L802.5 36L809.4 30.5L822.5 22.3L839.4 14.5L852.5 10.4ZM1242.1 6.5L1268.5 6.1L1286.5 8.2L1310 14.5L1328 22.5L1335.5 26.7L1349.5 36.2L1366.8 52.5L1377.9 66.5L1385.7 78.5L1391.6 89.5L1399.5 108.5L1405.6 128.5L1409.6 148.5L1411.8 164.5L1412.6 190.5L1412.7 362.5L1412.2 363.5L1373.5 363.9L1370.5 363.7L1369.5 362.7L1368.6 301.5L1368.3 298.5L1367.5 297.7L1357.6 314.5L1347.5 327.5L1337.7 337.5L1330.5 343.6L1317.5 352.6L1299.5 361.5L1287.5 365.7L1267.5 369.7L1248.5 370.3L1234.5 369.7L1213.5 365.6L1201.5 361.7L1184.5 353.6L1168.6 343.5L1156.7 333.5L1148.5 325.5L1136.4 310.5L1126.3 294.5L1120.5 283.3L1112.2 262.5L1106.3 240.5L1102.4 215.5L1101.3 195.5L1101.3 181.5L1102.4 162.5L1104.3 147.5L1108.5 128.5L1112.5 114.7L1118.3 99.5L1128.5 79.5L1142.3 59.5L1156.5 44.4L1168.3 34.5L1180.5 26.3L1191.5 20.3L1206.5 14.2L1219.5 10.3ZM495 50.5L509.5 49.7L523.5 50.1L536.5 52.7L544.5 55L553.5 58.6L569.5 68.1L575.5 73.1L584.1 81.5L595.5 96.1L605.5 114.5L611.7 131.5L615.1 144.5L617.6 158.5L619.7 181.5L619.7 199.5L617.8 218.5L615.5 231.5L611.7 246.5L605.5 262.5L599 275.5L589.5 289.2L584.2 295.5L573.5 305.5L565.5 311.4L552.5 318.2L545.5 321.1L531.5 325.1L525.5 325.9L511.5 326.9L496.5 326.1L486.5 324.3L476.5 321.5L470.5 319.3L458.5 313.2L450 307.5L440.6 299.5L435.9 294.5L424.5 279.8L414.5 261.1L408.4 243.5L406.4 235.5L404.5 227.5L402.4 211.5L401.4 180.5L402.3 165.5L404.5 149.5L408.5 132.5L412.9 120.5L422.4 100.5L428.5 91.6L438.5 79.5L454.5 66.2L468.5 58.1L486.5 52.1ZM1242.3 50.5L1251.5 49.8L1268.5 50.1L1273.5 50.5L1284.5 53L1295.5 56.9L1307 62.5L1316.4 68.5L1321.5 72.6L1333.6 84.5L1343.4 98.5L1351 112.5L1359 134.5L1364 158.5L1366.1 185.5L1365.8 202.5L1364 219.5L1359 243.5L1353.4 259.5L1347.5 271.8L1341.6 281.5L1334.3 291.5L1317.8 307.5L1301.5 317.3L1285.5 323.3L1274.5 325.7L1255.5 326.8L1239.5 325.7L1229.5 323.5L1222.5 321.4L1213.2 317.5L1203.5 312.3L1193.5 305.2L1184.5 296.8L1176.6 287.5L1168.3 275.5L1164.6 268.5L1160.5 259.5L1154.5 242.5L1150.8 225.5L1148.8 212.5L1148 196.5L1148 176.5L1148.9 164.5L1152.2 143.5L1156.4 128.5L1160.5 117.3L1169 100.5L1180.5 84.3L1190.3 74.5L1198.5 67.9L1206.5 62.4L1223.5 54.9Z"/></svg></span><span class="tool">tool</span></h1>
+  <h1 class="logo" aria-label="Nana Tool"><span class="nana"><svg class="nana-mark" viewBox="0 0 1418 374" role="img" aria-label="nana"><path fill="currentColor" fill-rule="evenodd" d="M128.1 6.5L152.5 6.1L171.5 8.3L181.5 10.3L193.5 14.3L213.5 23.4L229.5 34.4L237.5 41.5L245.9 50.5L253.6 60.5L258.6 68.5L267.4 85.5L271.6 96.5L275.6 110.5L279.6 132.5L280.6 150.5L280.8 354.5L280.8 362.5L280.2 363.5L238.5 363.9L235.5 363.8L234.2 362.5L234.1 148.5L232 127.5L230 117.5L223.5 99L217.5 88L213.5 82.2L202.5 70.2L192.6 62.5L181.5 56.4L170.5 52.5L159.5 50L144.5 48.9L127.5 50L117.5 52.3L101.9 58.5L92.5 64.3L86.6 68.5L75.6 80.5L69.9 88.5L64.4 98.5L60.7 107.5L56.3 122.5L54.2 133.5L53 149.5L53 362.5L52.5 363.5L49.5 363.9L11.5 363.9L6.5 363.3L6.4 149.5L8.5 126.5L12.3 107.5L16.4 94.5L20.3 84.5L28.4 68.5L36.4 56.5L48.9 42.5L60.5 32.3L68.7 26.5L79.5 20.4L93.1 14.5L107.5 10.2ZM495.8 6.5L523.5 6.2L549.5 10.2L573.5 18.5L591.5 28.2L605.5 38.4L613.5 45.6L621.8 54.5L629.8 64.5L635.9 73.5L647.5 95.1L655.8 116.5L659.5 130.5L663.6 152.5L665.8 174.5L666.3 355.5L666.2 362.5L665.5 363.7L623.5 363.5L622.9 361.5L622.1 301.5L621.5 296.4L615.6 307.5L609.5 316.5L603.5 324.6L596.5 332.4L581.5 345.7L565.5 355.8L552.5 361.6L541.4 365.5L532.5 367.7L516.5 370L495.5 370L486.5 369.4L476.5 367.7L467.5 365.7L455.5 361.8L437.5 353.5L427.7 347.5L414.5 337.5L398.5 321.5L384.4 302.5L376.5 288.5L368.5 270.5L364.5 259L360.3 243.5L356.4 220.5L354.8 194.5L354.8 178.5L356.1 159.5L358.3 144.5L364.5 119L372.5 97.5L384.3 75.5L396.4 58.5L412 42.5L424.6 32.5L437 24.5L449 18.5L459.5 14.3L472.5 10.5ZM875.5 6.5L901.5 6.2L917.5 8.1L927.5 10.4L940.5 14.4L958 22.5L973.5 32.4L981.5 39.2L990.6 48.5L995 53.5L1003.5 65.6L1007.7 72.5L1014 85.5L1019.5 100.9L1023.7 116.5L1025.7 129.5L1027.4 148.5L1027.7 358.5L1027.6 362.5L1026.9 363.5L983.5 363.9L981.6 363.5L980.6 361.5L980.5 149.5L979.7 133.5L977.5 122.5L975.4 113.5L970 99.5L964.1 88.5L957.5 79.3L949.5 70.7L939.5 63L931.5 58.2L917.5 52.3L906.5 50.1L891.5 48.9L875.5 49.9L865.5 52L852.6 56.5L838.5 64.5L828.5 73.1L821.9 80.5L816.5 88.1L810.5 99.2L804 117.5L800.7 133.5L799.9 145.5L799.8 362.5L799.2 363.5L796.5 363.9L755.5 363.9L753.3 363.5L752.8 362.5L752.8 149.5L754.4 130.5L756.3 118.5L760.5 101.5L766.4 85.5L774.4 69.5L777.5 64.5L788.8 49.5L795.2 42.5L802.5 36L809.4 30.5L822.5 22.3L839.4 14.5L852.5 10.4ZM1242.1 6.5L1268.5 6.1L1286.5 8.2L1310 14.5L1328 22.5L1335.5 26.7L1349.5 36.2L1366.8 52.5L1377.9 66.5L1385.7 78.5L1391.6 89.5L1399.5 108.5L1405.6 128.5L1409.6 148.5L1411.8 164.5L1412.6 190.5L1412.7 362.5L1412.2 363.5L1373.5 363.9L1370.5 363.7L1369.5 362.7L1368.6 301.5L1368.3 298.5L1367.5 297.7L1357.6 314.5L1347.5 327.5L1337.7 337.5L1330.5 343.6L1317.5 352.6L1299.5 361.5L1287.5 365.7L1267.5 369.7L1248.5 370.3L1234.5 369.7L1213.5 365.6L1201.5 361.7L1184.5 353.6L1168.6 343.5L1156.7 333.5L1148.5 325.5L1136.4 310.5L1126.3 294.5L1120.5 283.3L1112.2 262.5L1106.3 240.5L1102.4 215.5L1101.3 195.5L1101.3 181.5L1102.4 162.5L1104.3 147.5L1108.5 128.5L1112.5 114.7L1118.3 99.5L1128.5 79.5L1142.3 59.5L1156.5 44.4L1168.3 34.5L1180.5 26.3L1191.5 20.3L1206.5 14.2L1219.5 10.3ZM495 50.5L509.5 49.7L523.5 50.1L536.5 52.7L544.5 55L553.5 58.6L569.5 68.1L575.5 73.1L584.1 81.5L595.5 96.1L605.5 114.5L611.7 131.5L615.1 144.5L617.6 158.5L619.7 181.5L619.7 199.5L617.8 218.5L615.5 231.5L611.7 246.5L605.5 262.5L599 275.5L589.5 289.2L584.2 295.5L573.5 305.5L565.5 311.4L552.5 318.2L545.5 321.1L531.5 325.1L525.5 325.9L511.5 326.9L496.5 326.1L486.5 324.3L476.5 321.5L470.5 319.3L458.5 313.2L450 307.5L440.6 299.5L435.9 294.5L424.5 279.8L414.5 261.1L408.4 243.5L406.4 235.5L404.5 227.5L402.4 211.5L401.4 180.5L402.3 165.5L404.5 149.5L408.5 132.5L412.9 120.5L422.4 100.5L428.5 91.6L438.5 79.5L454.5 66.2L468.5 58.1L486.5 52.1ZM1242.3 50.5L1251.5 49.8L1268.5 50.1L1273.5 50.5L1284.5 53L1295.5 56.9L1307 62.5L1316.4 68.5L1321.5 72.6L1333.6 84.5L1343.4 98.5L1351 112.5L1359 134.5L1364 158.5L1366.1 185.5L1365.8 202.5L1364 219.5L1359 243.5L1353.4 259.5L1347.5 271.8L1341.6 281.5L1334.3 291.5L1317.8 307.5L1301.5 317.3L1285.5 323.3L1274.5 325.7L1255.5 326.8L1239.5 325.7L1229.5 323.5L1222.5 321.4L1213.2 317.5L1203.5 312.3L1193.5 305.2L1184.5 296.8L1176.6 287.5L1168.3 275.5L1164.6 268.5L1160.5 259.5L1154.5 242.5L1150.8 225.5L1148.8 212.5L1148 196.5L1148 176.5L1148.9 164.5L1152.2 143.5L1156.4 128.5L1160.5 117.3L1169 100.5L1180.5 84.3L1190.3 74.5L1198.5 67.9L1206.5 62.4L1223.5 54.9Z"/></svg></span><span class="tool">tool</span><span class="ver">versão 2.0</span></h1>
   <span class="tagline">Contorno de imagem → arquivo STL para impressão 3D</span>
   <button id="themeToggle" class="theme-toggle" type="button" role="switch" aria-checked="false" title="Alternar tema claro/escuro">
     <svg class="ico-sun" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g></svg>
@@ -224,14 +238,26 @@
         <div class="top"><span>Manchas menores que</span><span class="num"><input id="minAreaNum" type="number" min="0" step="1" value="50"> px²</span></div>
         <input id="minArea" type="range" min="0" max="5000" step="10" value="50">
       </div>
-      <label class="row"><span>Preencher o interior do contorno</span><input id="fill" type="checkbox" checked></label>
+      <div class="slider">
+        <div class="top"><span>Fechar falhas do traço</span><span class="num"><input id="gapNum" type="number" min="0" max="40" step="1" value="4"> px</span></div>
+        <input id="gap" type="range" min="0" max="40" step="1" value="4">
+      </div>
+      <p class="hint">Use quando o objeto é só um traço escuro (ex.: desenho em fundo branco com preenchimento branco): fecha aberturas do traço até este tamanho para o interior ser preenchido.</p>
+      <label class="row"><span>Ignorar contornos internos <small class="muted">(preenche o interior)</small></span><input id="fill" type="checkbox" checked></label>
       <label class="row"><span>Somente o maior objeto</span><input id="largest" type="checkbox"></label>
+      <label class="row"><span>Ver a original em preto e branco <small class="muted">(como o limiar enxerga)</small></span><input id="bwView" type="checkbox"></label>
     </section>
 
     <section class="card">
-      <h2><span><span class="n">4</span>Aumentar polígono</span></h2>
+      <h2><span><span class="n">4</span>Polígono</span></h2>
+      <div class="seg" role="group" aria-label="Efeito do polígono"><button data-polyop="add" class="active">+ Aumentar área</button><button data-polyop="sub">− Diminuir área</button></div>
+      <div class="seg" role="group" aria-label="Forma de desenhar"><button data-polystyle="lines" class="active">Linhas (cliques)</button><button data-polystyle="free">Mão livre</button></div>
+      <div class="slider">
+        <div class="top"><span>Arredondamento dos vértices</span><span class="num"><input id="polyRoundNum" type="number" min="0" max="100" step="5" value="60"> %</span></div>
+        <input id="polyRound" type="range" min="0" max="100" step="5" value="60">
+      </div>
       <div class="btns">
-        <button id="polyBtn">Aumentar polígono</button>
+        <button id="polyBtn">Desenhar (aumentar área)</button>
         <button id="polyFinish" disabled>Concluir</button>
         <button id="polyCancel" disabled>Cancelar</button>
       </div>
@@ -273,22 +299,23 @@
   <main>
     <div class="views">
       <div class="view">
-        <h3>Imagem original + contorno</h3>
-        <div class="cwrap"><div class="scroller"><canvas id="cvOrig" width="400" height="300"></canvas></div><div class="zoombar"><button class="zin" title="Aumentar zoom" aria-label="Aumentar zoom"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l6 6M7 10h6M10 7v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button class="zout" title="Diminuir zoom" aria-label="Diminuir zoom"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l6 6M7 10h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button class="zfit" title="Ajustar à tela" aria-label="Ajustar à tela"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><span class="zlabel">100%</span></div></div>
+        <div class="vhead"><h3>Imagem original + contorno</h3><div class="zoombar"><button class="zin" title="Aumentar zoom" aria-label="Aumentar zoom"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l6 6M7 10h6M10 7v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button class="zout" title="Diminuir zoom" aria-label="Diminuir zoom"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l6 6M7 10h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button class="zfit" title="Ajustar à tela" aria-label="Ajustar à tela"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><span class="zlabel">100%</span></div></div>
+        <div class="cwrap"><div class="scroller"><canvas id="cvOrig" width="400" height="300"></canvas></div></div>
       </div>
       <div class="view">
-        <h3>Imagem preta (área preenchida)</h3>
-        <div class="cwrap"><div class="scroller"><canvas id="cvMask" width="400" height="300"></canvas></div><div class="zoombar"><button class="zin" title="Aumentar zoom" aria-label="Aumentar zoom"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l6 6M7 10h6M10 7v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button class="zout" title="Diminuir zoom" aria-label="Diminuir zoom"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l6 6M7 10h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button class="zfit" title="Ajustar à tela" aria-label="Ajustar à tela"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><span class="zlabel">100%</span></div></div>
+        <div class="vhead"><h3>Imagem preta (área preenchida)</h3><div class="zoombar"><button class="zin" title="Aumentar zoom" aria-label="Aumentar zoom"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l6 6M7 10h6M10 7v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button class="zout" title="Diminuir zoom" aria-label="Diminuir zoom"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l6 6M7 10h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button class="zfit" title="Ajustar à tela" aria-label="Ajustar à tela"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><span class="zlabel">100%</span></div></div>
+        <div class="cwrap"><div class="scroller"><canvas id="cvMask" width="400" height="300"></canvas></div></div>
       </div>
     </div>
-    <div class="view">
+    <div class="splitter" id="splitter" role="separator" aria-orientation="horizontal" tabindex="0" title="Arraste para mudar o tamanho das imagens e da pré-visualização 3D (setas ↑ ↓ também)"></div>
+    <div class="view view3d">
       <h3>Pré-visualização 3D <small id="meshInfo"></small></h3>
       <div id="preview3d"><div class="empty">Gere o STL para ver a pré-visualização.</div></div>
     </div>
   </main>
 </div>
 
-<script src="core.js?v=20261202c"></script>
-<script src="app.js?v=20261202c"></script>
+<script src="core.js?v=2.0"></script>
+<script src="app.js?v=2.0"></script>
 </body>
 </html>
