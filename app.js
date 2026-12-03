@@ -353,8 +353,9 @@
 
   function syncPolyUi() {
     const free = state.polyStyle === 'free', sub = state.polyOp === 'sub';
-    for (const b of document.querySelectorAll('[data-polyop]')) b.classList.toggle('active', b.dataset.polyop === state.polyOp);
-    for (const b of document.querySelectorAll('[data-polystyle]')) b.classList.toggle('active', b.dataset.polystyle === state.polyStyle);
+    // rosa só enquanto a ferramenta está em uso (antes do clique não parece "pronta")
+    for (const b of document.querySelectorAll('[data-polyop]')) b.classList.toggle('active', state.drawing && b.dataset.polyop === state.polyOp);
+    for (const b of document.querySelectorAll('[data-polystyle]')) b.classList.toggle('active', state.drawing && b.dataset.polystyle === state.polyStyle);
     polyBtn.classList.toggle('active', state.drawing);
     polyBtn.textContent = state.drawing ? 'Desenhando… (Esc cancela)' : (sub ? 'Desenhar (diminuir área)' : 'Desenhar (aumentar área)');
     $('polyFinish').disabled = !(state.drawing && !free && state.pts.length >= 2);
