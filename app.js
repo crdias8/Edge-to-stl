@@ -678,7 +678,7 @@
     else setThrFromGray(C.otsu(blurredGray()));
     clearStl(); update();
   });
-  for (const id of ['widthMM', 'thick', 'height', 'side', 'mode']) {
+  for (const id of ['widthMM', 'thick', 'height', 'side', 'mode', 'stlSmooth']) {
     $(id).addEventListener('input', () => { clearStl(); updateInfo(); });
   }
   window.addEventListener('resize', () => { layoutFrames(); render(); });
@@ -756,6 +756,7 @@
         const t0 = performance.now();
         const mesh = C.buildMesh(state.mask, state.w, state.h, {
           mmPerPx: widthMM / state.w, thickness, height, mode, side,
+          smooth: Math.max(0, +$('stlSmooth').value || 0),
         });
         if (!mesh.count) throw new Error('Nenhuma geometria gerada — a borda pode estar fina demais.');
         state.stl = C.toBinarySTL(mesh.tris);

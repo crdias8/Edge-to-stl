@@ -426,6 +426,60 @@
     return s;
   }
 
+  /**
+   * Troca, perto das linhas (|distância| ≤ band), a distância aproximada (pixels) pela distância exata
+   * até os segmentos dos laços. Sem isso, o campo herda os "degraus" da rasterização e as paredes
+   * saem com pequenos desvios; com a distância exata, as linhas da parede ficam contínuas.
+   * `s` = campo com sinal (positivo dentro), amostrado no centro dos pixels; é alterado no lugar.
+   */
+  function refineDistance(s, loops, W, H, band) {
+    const cell = Math.max(4, Math.ceil(band));
+    const GW = Math.ceil(W / cell) + 1, GH = Math.ceil(H / cell) + 1;
+    const grid = new Map();
+    const segs = [];
+    for (const L of loops) {
+      for (let i = 0; i < L.length; i++) {
+        const a = L[i], b = L[(i + 1) % L.length];
+        const id = segs.length;
+        segs.push([a[0], a[1], b[0], b[1]]);
+        const x0 = Math.floor(Math.min(a[0], b[0]) / cell), x1 = Math.floor(Math.max(a[0], b[0]) / cell);
+        const y0 = Math.floor(Math.min(a[1], b[1]) / cell), y1 = Math.floor(Math.max(a[1], b[1]) / cell);
+        for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) {
+          const key = gy * GW + gx;
+          let list = grid.get(key);
+          if (!list) grid.set(key, (list = []));
+          list.push(id);
+        }
+      }
+    }
+    const lim = band + 1.5;
+    for (let y = 0; y < H; y++) {
+      const py = y + 0.5;
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x, v = s[i];
+        if (v > lim || v < -lim) continue;
+        const px = x + 0.5;
+        const gx0 = Math.floor((px - lim) / cell), gx1 = Math.floor((px + lim) / cell);
+        const gy0 = Math.floor((py - lim) / cell), gy1 = Math.floor((py + lim) / cell);
+        let best = Infinity;
+        for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+          const list = grid.get(gy * GW + gx);
+          if (!list) continue;
+          for (const id of list) {
+            const [ax, ay, bx, by] = segs[id];
+            const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+            let t = l2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            const ex = ax + t * dx - px, ey = ay + t * dy - py, d2 = ex * ex + ey * ey;
+            if (d2 < best) best = d2;
+          }
+        }
+        if (best < Infinity) { const d = Math.sqrt(best); if (d <= lim + 1) s[i] = v >= 0 ? d : -d; }
+      }
+    }
+    return s;
+  }
+
   // ------------------------------------------------- contornos
 
   /**
@@ -707,13 +761,112 @@
 
   // ------------------------------------------------- STL
 
+  /** Reamostra um laço fechado com pontos igualmente espaçados (passo `ds`). */
+  function resampleClosed(pts, ds) {
+    const n = pts.length;
+    let per = 0;
+    for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; per += Math.hypot(b[0] - a[0], b[1] - a[1]); }
+    const m = Math.max(8, Math.round(per / ds));
+    const step = per / m, out = [];
+    let i = 0, acc = 0, segStart = 0; // acc = comprimento até o início do segmento i
+    for (let k = 0; k < m; k++) {
+      const t = k * step;
+      while (i < n) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (acc + L >= t || i === n - 1) {
+          const f = L > 0 ? Math.min(1, Math.max(0, (t - acc) / L)) : 0;
+          out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+          break;
+        }
+        acc += L; i++;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Suaviza um laço fechado (filtro gaussiano ao longo do contorno, desvio `sigma` nas mesmas unidades
+   * dos pontos). Tira o "serrilhado" dos pixels sem mudar a forma: curvas ficam contínuas.
+   */
+  function smoothClosed(pts, sigma, ds = 0.5) {
+    if (!(sigma > 0) || pts.length < 4) return pts;
+    const p = resampleClosed(pts, Math.min(ds, sigma / 2));
+    const n = p.length, step = (() => { const a = p[0], b = p[1]; return Math.hypot(b[0] - a[0], b[1] - a[1]) || ds; })();
+    // 3 passadas de média móvel ≈ gaussiana: sigma² = r(r+1) (em amostras)
+    const sS = sigma / step;
+    let r = Math.max(1, Math.round(Math.sqrt(sS * sS + 0.25) - 0.5));
+    r = Math.min(r, Math.floor((n - 1) / 4));
+    if (r < 1) return p;
+    let xs = Float64Array.from(p, (q) => q[0]), ys = Float64Array.from(p, (q) => q[1]);
+    const win = 2 * r + 1;
+    for (let pass = 0; pass < 3; pass++) {
+      const nx = new Float64Array(n), ny = new Float64Array(n);
+      let sx = 0, sy = 0;
+      for (let j = -r; j <= r; j++) { const q = ((j % n) + n) % n; sx += xs[q]; sy += ys[q]; }
+      for (let i = 0; i < n; i++) {
+        nx[i] = sx / win; ny[i] = sy / win;
+        const add = (i + r + 1) % n, rem = ((i - r) % n + n) % n;
+        sx += xs[add] - xs[rem]; sy += ys[add] - ys[rem];
+      }
+      xs = nx; ys = ny;
+    }
+    const out = new Array(n);
+    for (let i = 0; i < n; i++) out[i] = [xs[i], ys[i]];
+    return out;
+  }
+
+  /** Rasteriza laços fechados (regra par/ímpar) numa máscara W×H, amostrando no centro dos pixels. */
+  function rasterizeLoops(loops, W, H) {
+    const rows = Array.from({ length: H }, () => []);
+    for (const L of loops) {
+      const n = L.length;
+      for (let i = 0; i < n; i++) {
+        const [x0, y0] = L[i], [x1, y1] = L[(i + 1) % n];
+        if (y0 === y1) continue;
+        const ya = Math.min(y0, y1), yb = Math.max(y0, y1);
+        const r0 = Math.max(0, Math.ceil(ya - 0.5)), r1 = Math.min(H - 1, Math.ceil(yb - 0.5) - 1);
+        for (let r = r0; r <= r1; r++) {
+          const yc = r + 0.5;
+          rows[r].push(x0 + ((yc - y0) / (y1 - y0)) * (x1 - x0));
+        }
+      }
+    }
+    const out = new Uint8Array(W * H);
+    for (let r = 0; r < H; r++) {
+      const xs = rows[r];
+      if (xs.length < 2) continue;
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const a = Math.max(0, Math.ceil(xs[k] - 0.5)), b = Math.min(W - 1, Math.ceil(xs[k + 1] - 0.5) - 1);
+        for (let x = a; x <= b; x++) out[r * W + x] = 1;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Contorno liso da máscara em pixels (sub-pixel): marching squares sobre a máscara levemente
+   * desfocada, depois suavização gaussiana ao longo do contorno (sigma em px).
+   */
+  function smoothContours(mask, w, h, sigma) {
+    const soft = blur(Float32Array.from(mask), w, h, 1);
+    const W = w + 2, H = h + 2, f = new Float32Array(W * H);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) f[(y + 1) * W + x + 1] = soft[y * w + x];
+    return marchingSquares(f, W, H, 0.5)
+      .map((l) => smoothClosed(l.map(([x, y]) => [x - 1, y - 1]), sigma)) // desfaz a moldura de 1 px
+      .filter((l) => l.length >= 3 && Math.abs(signedArea(l)) > 0.5);
+  }
+
   /**
    * Gera a malha 3D a partir da máscara.
-   * opts: { mmPerPx, thickness (mm), height (mm), mode: 'wall'|'solid', side: 'inner'|'outer'|'center' }
+   * opts: { mmPerPx, thickness (mm), height (mm), mode: 'wall'|'solid', side: 'inner'|'outer'|'center',
+   *         smooth (px da máscara: suavização das linhas; 0 = linhas como os pixels) }
    * Retorna { tris: Float32Array (9 floats por triângulo), count, polys, bounds }.
    */
   function buildMesh(mask, w, h, opts) {
     const { mmPerPx, thickness, height, mode = 'wall', side = 'inner' } = opts;
+    const smooth = opts.smooth == null ? 2 : Math.max(0, +opts.smooth || 0);
     const tPx = thickness / mmPerPx; // espessura em pixels da máscara
 
     // fator de ampliação para que a parede tenha resolução suficiente
@@ -725,24 +878,13 @@
     const pad = Math.ceil(mode === 'wall' && side !== 'inner' ? T + 4 : 4);
     const W = w * k + 2 * pad, H = h * k + 2 * pad;
 
-    // máscara suavizada e ampliada (bilinear) para contornos mais lisos
-    const soft = blur(Float32Array.from(mask), w, h, 1);
-    const big = new Uint8Array(W * H);
-    for (let y = pad; y < H - pad; y++) {
-      const sy = (y - pad + 0.5) / k - 0.5;
-      const y0 = Math.max(0, Math.min(h - 1, Math.floor(sy))), y1 = Math.min(h - 1, y0 + 1);
-      const fy = Math.min(1, Math.max(0, sy - y0));
-      for (let x = pad; x < W - pad; x++) {
-        const sx = (x - pad + 0.5) / k - 0.5;
-        const x0 = Math.max(0, Math.min(w - 1, Math.floor(sx))), x1 = Math.min(w - 1, x0 + 1);
-        const fx = Math.min(1, Math.max(0, sx - x0));
-        const v = (soft[y0 * w + x0] * (1 - fx) + soft[y0 * w + x1] * fx) * (1 - fy) +
-                  (soft[y1 * w + x0] * (1 - fx) + soft[y1 * w + x1] * fx) * fy;
-        big[y * W + x] = v >= 0.5 ? 1 : 0;
-      }
-    }
+    // contorno da máscara já liso (sub-pixel + suavização ao longo da linha), rasterizado ampliado:
+    // a parede é calculada sobre essa forma lisa, e não sobre os "degraus" dos pixels
+    const base = smoothContours(mask, w, h, smooth);
+    const baseWork = base.map((l) => l.map(([x, y]) => [x * k + pad, y * k + pad]));
+    const big = rasterizeLoops(baseWork, W, H);
 
-    const s = signedDistance(big, W, H);
+    const s = refineDistance(signedDistance(big, W, H), baseWork, W, H, mode === 'wall' ? T + 2 : 2);
     const field = new Float32Array(W * H);
     for (let i = 0; i < field.length; i++) {
       const d = s[i];
@@ -756,10 +898,13 @@
     for (let y = 0; y < H; y++) { field[y * W] = -1; field[y * W + W - 1] = -1; }
 
     const toMM = (p) => [((p[0] - pad) / k) * mmPerPx, (h - (p[1] - pad) / k) * mmPerPx];
-    const tolPx = 0.35; // tolerância de simplificação (pixels de trabalho)
+    // os degraus que sobram são de 1 pixel de trabalho: uma suavização leve (≤ 1/4 da parede) os remove.
+    // Depois simplifica com tolerância fixa em mm (0,01 mm): linhas contínuas, sem pontos à toa.
+    const sigmaWork = smooth > 0 ? Math.min(1, mode === 'wall' ? T / 6 : 1) : 0;
+    const tolPx = Math.max(0.2, (0.01 / mmPerPx) * k);
     const minAreaMM = Math.pow(Math.max(0.5, 2 / k) * mmPerPx, 2);
     const loops = marchingSquares(field, W, H, 0)
-      .map((l) => simplifyClosed(l, tolPx).map(toMM))
+      .map((l) => simplifyClosed(smoothClosed(l, sigmaWork), tolPx).map(toMM))
       .filter((l) => l.length >= 3 && Math.abs(signedArea(l)) > minAreaMM);
     const polys = nestLoops(loops);
 
@@ -922,7 +1067,7 @@
 
   const api = {
     toGray, blur, otsu, threshold, components, removeSmall, keepLargest, fillHoles, fillPolygon,
-    pixelColor, borderColor, backgroundMask, snapToBorder, borderDistance, closeAlongBorder, contourLoops, nearestOnLoops, closeAlongLoop, edt, closeGaps, decimate, smoothPath, signedDistance, marchingSquares,
+    pixelColor, borderColor, backgroundMask, snapToBorder, borderDistance, closeAlongBorder, contourLoops, nearestOnLoops, closeAlongLoop, edt, closeGaps, decimate, smoothPath, smoothClosed, smoothContours, rasterizeLoops, signedDistance, marchingSquares,
     simplifyClosed, signedArea, nestLoops, triangulate, buildMesh, toBinarySTL, makeZip,
   };
   root.EdgeCore = api;

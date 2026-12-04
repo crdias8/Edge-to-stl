@@ -1,11 +1,19 @@
-# Nana Tool — versão 2.0
+# Nana Tool — versão 2.1
 
 Programa que pega uma imagem, encontra o contorno e gera um arquivo **STL** para impressão 3D.
 
 Funciona inteiro no navegador, sem instalação e sem internet: basta abrir o `index.html`.
 
-A versão anterior (1) continua disponível em [`versoes/v1/`](versoes/v1/)
-(on-line: https://crdias8.github.io/Edge-to-stl/versoes/v1/).
+As versões anteriores continuam disponíveis:
+[`versoes/v1/`](versoes/v1/) (https://crdias8.github.io/Edge-to-stl/versoes/v1/) e
+[`versoes/v2.0/`](versoes/v2.0/) (https://crdias8.github.io/Edge-to-stl/versoes/v2.0/).
+
+## Novidades da versão 2.1
+
+- **Linhas do STL contínuas**: o contorno é suavizado antes de gerar a peça e a parede é calculada com a
+  distância exata até essa linha lisa. Acabam os pequenos desvios (serrilhado dos pixels) que deixavam a
+  impressão lenta; o arquivo também fica com bem menos triângulos.
+- Novo campo **Suavizar linhas (px)** no card STL.
 
 ## Novidades da versão 2.0
 
@@ -74,7 +82,9 @@ No canto superior direito há um botão liga-desliga para o tema claro/escuro (a
    - **Largura real da imagem (mm)**: define a escala (a altura da imagem é proporcional);
    - **Tipo de peça**: só a borda (uma parede que segue o contorno) ou o sólido preenchido;
    - **Espessura da borda (mm)** e **posição** (para dentro, centralizada ou para fora do contorno);
-   - **Altura (mm)** da extrusão.
+   - **Altura (mm)** da extrusão;
+   - **Suavizar linhas (px)** (padrão 2): tira o serrilhado dos pixels para as linhas saírem contínuas.
+     0 deixa as linhas exatamente como os pixels; valores maiores arredondam mais os cantos.
 
    Clique em **Gerar STL**: aparece uma pré-visualização 3D (arraste para girar, role para dar zoom).
    Depois clique em **Baixar STL**.
@@ -83,8 +93,10 @@ No canto superior direito há um botão liga-desliga para o tema claro/escuro (a
 
 - A imagem é reduzida para no máximo 1000 px e convertida para tons de cinza; aplica-se o limiar e os
   filtros escolhidos para formar a máscara (imagem preta).
-- Para o STL, a máscara é ampliada e suavizada; um **campo de distância com sinal** (transformada de
-  distância euclidiana) gera a parede com a espessura exata em mm.
+- Para o STL, o contorno da máscara é extraído com precisão sub-pixel e **suavizado ao longo da linha**
+  (filtro gaussiano), o que remove o serrilhado dos pixels. Um **campo de distância com sinal** gera a
+  parede com a espessura exata em mm; perto das linhas a distância é calculada de forma exata até o contorno
+  liso, para que as paredes também saiam contínuas.
 - Os contornos são extraídos com *marching squares* (precisão sub-pixel), simplificados (Douglas–Peucker),
   organizados em contornos externos e furos e triangulados (*ear clipping* com pontes para os furos).
 - A malha é extrudada (tampa de cima, tampa de baixo e paredes laterais) e salva em STL binário.
