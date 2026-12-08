@@ -860,7 +860,7 @@
     const baseThick = Math.max(0, +$('baseThick').value || 0), baseHeight = Math.max(0, +$('baseHeight').value || 0);
     if (mode === 'wall' && baseThick > 0) {
       if (baseThick <= thickness) throw new Error('O espessamento da base precisa ser maior que a espessura da borda (' + thickness + ' mm).');
-      if (!(baseHeight > 0) || baseHeight >= height) throw new Error('A altura do espessamento precisa ser maior que zero e menor que a altura da peça.');
+      if (!(baseHeight > 0) || baseHeight >= height) throw new Error('A altura do espessamento da base precisa ser maior que zero e menor que a altura da peça.');
     }
     return { mmPerPx: widthMM / state.w, thickness, height, mode, side, smooth: Math.max(0, +$('stlSmooth').value || 0), baseThick, baseHeight };
   }

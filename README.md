@@ -100,9 +100,9 @@ No canto superior direito há um botão liga-desliga para o tema claro/escuro (a
    - **Espessura da borda (mm)** (padrão 0,8) e **posição** (para dentro, centralizada ou para fora do
      contorno; padrão "para fora");
    - **Altura (mm)** da extrusão (padrão 14);
-   - **Espessamento da base (mm)** (0 = desligado) e **Altura do espessamento (mm)** (padrão 2): engrossa
+   - **Espessamento da base (mm)** (0 = desligado) e **Altura do espessamento da base (mm)** (padrão 2): engrossa
      só a parte de baixo da borda, sempre para o lado de fora. A base fica com a espessura total indicada
-     até a altura do espessamento; acima dela a peça mantém a espessura da borda. O lado de dentro não muda.
+     até a altura do espessamento da base; acima dela a peça mantém a espessura da borda. O lado de dentro não muda.
      O espessamento precisa ser maior que a espessura da borda, e a altura dele menor que a altura da peça;
    - **Suavizar linhas (px)** (padrão 2): tira o serrilhado dos pixels para as linhas saírem contínuas.
      0 deixa as linhas exatamente como os pixels; valores maiores arredondam mais os cantos.
