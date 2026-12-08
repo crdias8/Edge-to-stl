@@ -594,16 +594,38 @@
     const mode = mobile ? 'mobile' : mainEl.clientWidth >= 900 ? 'wide' : 'medium';
     if (mode !== paneMode) { mainEl.classList.remove('wide', 'medium', 'mobile'); mainEl.classList.add(mode); paneMode = mode; }
     const f = (v) => Math.max(0.05, +v || 1).toFixed(4) + 'fr';
+    // Sem espaço sobrando: cada imagem ocupa só a largura de que precisa (no zoom atual, com a altura
+    // disponível); o que sobra vai para a pré-visualização (tela larga) ou para o fim da fileira (média).
+    const cs = getComputedStyle(mainEl);
+    const avail = mainEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const availH = mainEl.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
     if (mode === 'wide') {
-      mainEl.style.gridTemplateColumns = `minmax(0,${f(panes.f1)}) 12px minmax(0,${f(panes.f2)}) 12px minmax(0,${f(panes.f3)})`;
+      const T = panes.f1 + panes.f2 + panes.f3, room = avail - 24;
+      const c1 = imageCol(paneOrig, room * panes.f1 / T, availH), c2 = imageCol(paneMask, room * panes.f2 / T, availH);
+      mainEl.style.gridTemplateColumns = c1 && c2
+        ? `${c1.toFixed(1)}px 12px ${c2.toFixed(1)}px 12px minmax(0,1fr)`
+        : `minmax(0,${f(panes.f1)}) 12px minmax(0,${f(panes.f2)}) 12px minmax(0,${f(panes.f3)})`;
       mainEl.style.gridTemplateRows = 'minmax(0,1fr)';
     } else if (mode === 'medium') {
       const s = Math.min(0.85, Math.max(0.15, panes.split));
-      mainEl.style.gridTemplateColumns = `minmax(0,${f(panes.f1)}) 12px minmax(0,${f(panes.f2)})`;
+      const rowH = (availH - 12) * s, room = avail - 12;
+      const c1 = imageCol(paneOrig, room * panes.f1 / (panes.f1 + panes.f2), rowH);
+      mainEl.style.gridTemplateColumns = c1
+        ? `${c1.toFixed(1)}px 12px minmax(0,1fr)`
+        : `minmax(0,${f(panes.f1)}) 12px minmax(0,${f(panes.f2)})`;
       mainEl.style.gridTemplateRows = `minmax(0,${s.toFixed(4)}fr) 12px minmax(0,${(1 - s).toFixed(4)}fr)`;
     } else {
       mainEl.style.gridTemplateColumns = mainEl.style.gridTemplateRows = '';
     }
+  }
+  /** Largura (px) que a janela de imagem realmente usa dentro de uma faixa de `share` px. */
+  function imageCol(pane, share, cellH) {
+    if (!state.w || !(share > 0)) return null;
+    const view = pane.querySelector('.view');
+    const head = Math.max(30, view.querySelector('.vhead').offsetHeight) + 8;
+    const bw = Math.max(40, share - 26), bh = Math.max(40, cellH - 26 - head);
+    const cw = state.w * Math.min(bw / state.w, bh / state.h) * state.zoom;
+    return Math.min(share, Math.max(230, Math.min(cw, bw) + 26));
   }
   function savePanes() { try { localStorage.setItem('nana.panes', JSON.stringify(panes)); } catch (e) { /* ignora */ } }
   function panesChanged(save) { paneLayout(); layoutFrames(); render(); requestDraw(); if (save) savePanes(); }
@@ -613,6 +635,10 @@
     g.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       g.setPointerCapture(e.pointerId);
+      if (paneMode === 'wide') { // parte do tamanho que cada janela tem na tela agora
+        panes.f1 = paneOrig.getBoundingClientRect().width; panes.f2 = paneMask.getBoundingClientRect().width;
+        panes.f3 = pane3d.getBoundingClientRect().width;
+      }
       g.classList.add('dragging');
       const move = (ev) => { onDrag(ev); panesChanged(false); };
       const up = (ev) => {
@@ -667,7 +693,13 @@
     if (paneMode === 'wide') resize3d(-d * 0.05 * (panes.f1 + panes.f2 + panes.f3));
     else panes.split = Math.min(0.85, Math.max(0.15, panes.split + d * 0.05));
   });
-  for (const g of [$('g1'), $('g2')]) g.addEventListener('dblclick', () => { Object.assign(panes, { f1: 1, f2: 1, f3: 1, split: 0.6 }); panesChanged(true); });
+  for (const g of [$('g1'), $('g2')]) {
+    g.addEventListener('mousedown', (e) => e.preventDefault()); // o duplo clique não seleciona o texto vizinho
+    g.addEventListener('dblclick', () => {
+      try { getSelection().removeAllRanges(); } catch (e) { /* ignora */ }
+      Object.assign(panes, { f1: 1, f2: 1, f3: 1, split: 0.6 }); panesChanged(true);
+    });
+  }
   paneLayout();
 
   /** Espaço disponível para a imagem dentro do painel (largura × altura em px de tela). */
@@ -683,7 +715,7 @@
   function layoutFrames() {
     if (!state.w) return;
     // duas passadas: ao estreitar o card o título pode quebrar em duas linhas e roubar altura da imagem
-    layoutFramesOnce(); layoutFramesOnce();
+    paneLayout(); layoutFramesOnce(); paneLayout(); layoutFramesOnce();
   }
   function layoutFramesOnce() {
     for (const sc of scrollers) {
@@ -887,12 +919,14 @@
   $('download').addEventListener('click', () => { if (state.stl) saveStl(state.stl, state.name, setStatus); });
 
   // ------------------------------------------------------------ juntar peças (várias imagens em um STL)
-  // Cada peça guarda a malha pronta (em mm) e o desenho do contorno. Cada cópia é um item na mesa,
-  // com posição (canto inferior esquerdo, mm) e giro (0..3 × 90°). Os itens podem ser arrastados na aba "Mesa".
+  // Cada peça guarda a máscara e os ajustes do STL (para poder ser refeita em outro tamanho) e a malha pronta.
+  // Cada cópia é um item na mesa: centro (cx, cy em mm), ângulo (graus, livre) e escala.
+  // Na aba "Mesa" os itens são arrastados, girados (alça redonda) e redimensionados (alças dos cantos).
   const montage = { pieces: [], items: [], seq: 0, sel: null };
   const mInfo = (msg, cls = '') => { const el = $('mInfo'); el.textContent = msg; el.className = 'hint' + (cls ? ' ' + cls : ''); };
   const plateSize = () => ({ W: Math.max(10, +$('mPlate').value || 220), D: Math.max(10, +$('mPlateD').value || 220) });
   const gapMM = () => Math.max(0, +$('mGap').value || 0);
+  const RAD = Math.PI / 180;
 
   function thumbOfMask() {
     const c = document.createElement('canvas');
@@ -902,49 +936,95 @@
     return c.toDataURL('image/png');
   }
 
-  /** Tamanho (mm) de um item, já considerando o giro. */
-  function itemSize(it) {
-    const b = it.piece.bounds, pw = b.maxX - b.minX, ph = b.maxY - b.minY;
-    return it.rot & 1 ? [ph, pw] : [pw, ph];
+  /** Malha usada pelo item (a da peça, ou uma refeita no tamanho do item) e o fator de escala ainda pendente. */
+  const itemMesh = (it) => it.mesh || it.piece;
+  const pendingScale = (it) => it.scale / (it.meshScale || 1);
+  /** Tamanho da peça no item (largura × comprimento em mm, sem o giro). */
+  function itemDims(it) {
+    const b = itemMesh(it).bounds, k = pendingScale(it);
+    return [(b.maxX - b.minX) * k, (b.maxY - b.minY) * k];
   }
-  /** Leva um ponto da peça (mm, coordenadas originais) para a mesa, com giro e posição do item. */
+  /** Função que leva um ponto da malha (mm) para a mesa: escala pendente, giro em torno do centro, posição. */
   function itemXform(it) {
-    const b = it.piece.bounds, pw = b.maxX - b.minX, ph = b.maxY - b.minY, r = it.rot & 3;
-    return (X, Y) => {
-      const u = X - b.minX, v = Y - b.minY;
-      const [a, c] = r === 0 ? [u, v] : r === 1 ? [ph - v, u] : r === 2 ? [pw - u, ph - v] : [v, pw - u];
-      return [it.x + a, it.y + c];
-    };
+    const b = itemMesh(it).bounds, k = pendingScale(it);
+    const mx = (b.minX + b.maxX) / 2, my = (b.minY + b.maxY) / 2;
+    const c = Math.cos(it.angle * RAD), s = Math.sin(it.angle * RAD);
+    return (X, Y) => { const u = (X - mx) * k, v = (Y - my) * k; return [it.cx + u * c - v * s, it.cy + u * s + v * c]; };
   }
-  const overlaps = (a, b, gap = 0) => {
-    const [aw, ah] = itemSize(a), [bw, bh] = itemSize(b);
-    return a.x < b.x + bw + gap - 1e-6 && b.x < a.x + aw + gap - 1e-6 && a.y < b.y + bh + gap - 1e-6 && b.y < a.y + ah + gap - 1e-6;
-  };
-  const outside = (it) => { const { W, D } = plateSize(), [w, h] = itemSize(it); return it.x < -1e-6 || it.y < -1e-6 || it.x + w > W + 1e-6 || it.y + h > D + 1e-6; };
+  /** Contornos externos do item já na mesa. */
+  function itemOutlines(it) {
+    const f = itemXform(it);
+    return itemMesh(it).polys.map((p) => p.outer.map(([X, Y]) => f(X, Y)));
+  }
+  /** Caixa (alinhada aos eixos) ocupada pelo item na mesa. */
+  function itemBox(it) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const r of itemOutlines(it)) for (const [x, y] of r) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    return { x0, y0, x1, y1 };
+  }
+  const boxesHit = (a, b, gap = 0) => a.x0 < b.x1 + gap && b.x0 < a.x1 + gap && a.y0 < b.y1 + gap && b.y0 < a.y1 + gap;
+  const outside = (it) => { const { W, D } = plateSize(), b = itemBox(it); return b.x0 < -1e-6 || b.y0 < -1e-6 || b.x1 > W + 1e-6 || b.y1 > D + 1e-6; };
 
-  /** Coloca o item no primeiro lugar livre (de baixo para cima, da esquerda para a direita). */
+  function segsCross(a, b, c, d) {
+    const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    const d1 = o(c, d, a), d2 = o(c, d, b), d3 = o(a, b, c), d4 = o(a, b, d);
+    return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
+  }
+  function inRing(x, y, r) {
+    let inside = false;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      if ((r[i][1] > y) !== (r[j][1] > y) && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) inside = !inside;
+    }
+    return inside;
+  }
+  /** As peças se tocam de verdade? (contornos externos se cruzam ou uma está dentro da outra) */
+  function itemsCollide(a, b) {
+    if (!boxesHit(itemBox(a), itemBox(b))) return false;
+    const A = itemOutlines(a), B = itemOutlines(b);
+    for (const ra of A) for (const rb of B) {
+      if (inRing(ra[0][0], ra[0][1], rb) || inRing(rb[0][0], rb[0][1], ra)) return true;
+      for (let i = 0; i < ra.length; i++) {
+        const p = ra[i], q = ra[(i + 1) % ra.length];
+        for (let j = 0; j < rb.length; j++) if (segsCross(p, q, rb[j], rb[(j + 1) % rb.length])) return true;
+      }
+    }
+    return false;
+  }
+  function collisions() {
+    const bad = new Set(montage.items.filter(outside));
+    let pairs = 0;
+    for (let i = 0; i < montage.items.length; i++) for (let j = i + 1; j < montage.items.length; j++) {
+      if (itemsCollide(montage.items[i], montage.items[j])) { bad.add(montage.items[i]); bad.add(montage.items[j]); pairs++; }
+    }
+    return { bad, pairs };
+  }
+
+  /** Coloca o item no primeiro lugar livre (de baixo para cima, da esquerda para a direita), pela caixa ocupada. */
   function placeFree(it, others) {
-    const { W, D } = plateSize(), gap = gapMM(), [w, h] = itemSize(it);
-    const xs = [0, ...others.map((o) => o.x + itemSize(o)[0] + gap)], ys = [0, ...others.map((o) => o.y + itemSize(o)[1] + gap)];
+    const { W, D } = plateSize(), gap = gapMM();
+    it.cx = 0; it.cy = 0;
+    const b0 = itemBox(it), w = b0.x1 - b0.x0, h = b0.y1 - b0.y0;
+    const boxes = others.map(itemBox);
+    const xs = [0, ...boxes.map((o) => o.x1 + gap)], ys = [0, ...boxes.map((o) => o.y1 + gap)];
     const cands = [];
     for (const y of ys) for (const x of xs) if (x + w <= W + 1e-6 && y + h <= D + 1e-6) cands.push([x, y]);
     cands.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+    const at = (x, y) => { it.cx = x - b0.x0; it.cy = y - b0.y0; };
     for (const [x, y] of cands) {
-      it.x = x; it.y = y;
-      if (!others.some((o) => overlaps(it, o, gap))) return true;
+      const box = { x0: x, y0: y, x1: x + w, y1: y + h };
+      if (!boxes.some((o) => boxesHit(box, o, gap - 1e-6))) { at(x, y); return true; }
     }
-    // não cabe: fica ao lado da mesa (aparece em vermelho)
-    it.x = Math.max(W, ...others.map((o) => o.x + itemSize(o)[0])) + gap; it.y = 0;
+    at(Math.max(W, ...boxes.map((o) => o.x1)) + gap, 0); // não cabe: fica ao lado da mesa (em vermelho)
     return false;
   }
   /** Ajusta a quantidade de itens de cada peça às cópias pedidas (novas cópias vão para um lugar livre). */
   function syncItems() {
     montage.items = montage.items.filter((it) => montage.pieces.includes(it.piece));
     for (const p of montage.pieces) {
-      let mine = montage.items.filter((it) => it.piece === p);
+      const mine = montage.items.filter((it) => it.piece === p);
       while (mine.length > p.qty) { const it = mine.pop(); montage.items.splice(montage.items.indexOf(it), 1); }
       while (mine.length < p.qty) {
-        const it = { piece: p, x: 0, y: 0, rot: 0 };
+        const it = { piece: p, cx: 0, cy: 0, angle: 0, scale: 1, meshScale: 1, mesh: null };
         placeFree(it, montage.items);
         montage.items.push(it); mine.push(it);
       }
@@ -952,10 +1032,21 @@
     if (!montage.items.includes(montage.sel)) montage.sel = null;
   }
   function autoArrange() {
-    const all = montage.items.slice().sort((a, b) => itemSize(b)[1] - itemSize(a)[1]);
+    const all = montage.items.slice().sort((a, b) => { const A = itemBox(a), B = itemBox(b); return (B.y1 - B.y0) - (A.y1 - A.y0); });
     const placed = [];
     for (const it of all) { placeFree(it, placed); placed.push(it); }
     montageChanged();
+  }
+
+  /** Refaz a malha do item no tamanho escolhido (a parede continua com a espessura certa). */
+  function rebuildItem(it) {
+    if (Math.abs(pendingScale(it) - 1) < 1e-4) return;
+    const p = it.piece;
+    if (Math.abs(it.scale - 1) < 1e-4) { it.mesh = null; it.meshScale = 1; return; }
+    const mesh = C.buildMesh(p.mask, p.w, p.h, { ...p.params, mmPerPx: p.params.mmPerPx * it.scale });
+    if (!mesh.count) throw new Error('A peça ficou pequena demais para a espessura da borda.');
+    it.mesh = { tris: mesh.tris, bounds: mesh.bounds, polys: mesh.polys };
+    it.meshScale = it.scale;
   }
 
   $('mAdd').addEventListener('click', () => {
@@ -964,11 +1055,13 @@
     mInfo('Gerando a peça…');
     setTimeout(() => {
       try {
+        const params = stlParams();
         // reaproveita o STL já gerado (se nada mudou desde então); senão gera agora
         const mesh = state.stl && state.mesh ? state.mesh : currentMesh();
         const used = montage.pieces.filter((p) => p.base === state.name).length;
         montage.pieces.push({ id: ++montage.seq, base: state.name, name: used ? `${state.name} (${used + 1})` : state.name,
-          tris: mesh.tris, bounds: mesh.bounds, polys: mesh.polys, height: mesh.height, qty: 1, thumb: thumbOfMask() });
+          tris: mesh.tris, bounds: mesh.bounds, polys: mesh.polys, height: mesh.height, qty: 1, thumb: thumbOfMask(),
+          mask: Uint8Array.from(state.mask), w: state.w, h: state.h, params });
         renderPieces();
         montageChanged(true);
       } catch (err) {
@@ -1008,30 +1101,33 @@
     if (!has) mInfo('Nenhuma peça ainda.');
   }
 
-  /** Junta as cópias, nas posições da mesa, em uma malha só. */
+  /** Junta as cópias, nas posições/ângulos/tamanhos da mesa, em uma malha só. */
   function buildMontage() {
     let total = 0;
-    for (const it of montage.items) total += it.piece.tris.length;
+    for (const it of montage.items) total += itemMesh(it).tris.length;
     const tris = new Float32Array(total);
-    let o = 0, maxX = 0, maxY = 0, maxH = 0;
+    let o = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, maxH = 0;
     for (const it of montage.items) {
-      const f = itemXform(it), t = it.piece.tris;
-      for (let i = 0; i < t.length; i += 3) { const [x, y] = f(t[i], t[i + 1]); tris[o++] = x; tris[o++] = y; tris[o++] = t[i + 2]; }
-      const [w, h] = itemSize(it);
-      maxX = Math.max(maxX, it.x + w); maxY = Math.max(maxY, it.y + h); maxH = Math.max(maxH, it.piece.height);
+      const f = itemXform(it), t = itemMesh(it).tris;
+      for (let i = 0; i < t.length; i += 3) {
+        const [x, y] = f(t[i], t[i + 1]);
+        tris[o++] = x; tris[o++] = y; tris[o++] = t[i + 2];
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+      maxH = Math.max(maxH, it.piece.height);
     }
-    return { tris, count: tris.length / 9, bounds: { minX: 0, minY: 0, maxX, maxY }, height: maxH, n: montage.items.length };
+    return { tris, count: tris.length / 9, bounds: { minX: x0, minY: y0, maxX: x1, maxY: y1 }, height: maxH, n: montage.items.length };
   }
 
   function montageStatus() {
     const n = montage.items.length;
     if (!n) return;
+    const { bad, pairs } = collisions();
     const out = montage.items.filter(outside).length;
-    let over = 0;
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (overlaps(montage.items[i], montage.items[j])) over++;
     const { W, D } = plateSize();
-    const warn = [out ? `${out} fora da mesa` : '', over ? `${over} ${over === 1 ? 'par encostado/sobreposto' : 'pares encostados/sobrepostos'}` : ''].filter(Boolean).join(', ');
-    mInfo(`${n} ${n === 1 ? 'peça' : 'peças'} na mesa de ${fmt(W)} × ${fmt(D)} mm.` + (warn ? ` Atenção: ${warn} (em vermelho na aba Mesa).` : ' Arraste as peças na aba Mesa; duplo clique gira 90°.'), warn ? 'err' : '');
+    const warn = [out ? `${out} fora da mesa` : '', pairs ? `${pairs} ${pairs === 1 ? 'par de peças se tocando' : 'pares de peças se tocando'}` : ''].filter(Boolean).join(', ');
+    mInfo(`${n} ${n === 1 ? 'peça' : 'peças'} na mesa de ${fmt(W)} × ${fmt(D)} mm.` +
+      (warn ? ` Atenção: ${warn} (em vermelho na aba Mesa).` : ' Na aba Mesa: arraste para mover, alça redonda gira, cantos redimensionam.'), bad.size ? 'err' : '');
   }
 
   /** Atualiza mesa, 3D e mensagens depois de qualquer mudança na montagem. */
@@ -1055,9 +1151,10 @@
     saveStl(C.toBinarySTL(m.tris), 'montagem', (msg, cls) => { montageStatus(); if (cls === 'err' || /Salvo|cancelado/.test(msg)) mInfo(msg, cls); });
   });
 
-  // ---- aba "Mesa": vista de cima, com arrastar e girar
+  // ---- aba "Mesa": vista de cima; arrastar move, alça redonda gira, alças dos cantos redimensionam
   const plateBox = $('plateView'), plateCv = $('plateCanvas'), plateCtx = plateCv.getContext('2d');
   let plateMap = null; // conversão mm <-> px de tela
+  let plateDrag = null; // { kind: 'move'|'rotate'|'scale', it, ... }
   function setTab(tab) {
     for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
     $('preview3d').hidden = tab !== '3d';
@@ -1067,6 +1164,15 @@
   for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => setTab(b.dataset.tab));
   if (window.ResizeObserver) new ResizeObserver(() => drawPlate()).observe(plateBox);
 
+  /** Cantos da caixa girada do item (na mesa, mm) e a posição da alça de giro. */
+  function itemFrame(it) {
+    const [w, h] = itemDims(it), c = Math.cos(it.angle * RAD), s = Math.sin(it.angle * RAD);
+    const at = (u, v) => [it.cx + u * c - v * s, it.cy + u * s + v * c];
+    const corners = [at(-w / 2, -h / 2), at(w / 2, -h / 2), at(w / 2, h / 2), at(-w / 2, h / 2)];
+    const extra = 9 / plateMap.sc; // a alça de giro fica 9 px acima do lado de cima
+    return { corners, rot: at(0, h / 2 + extra + 6 / plateMap.sc), top: at(0, h / 2), w, h };
+  }
+
   function drawPlate() {
     if (plateBox.hidden) return;
     const dpr = window.devicePixelRatio || 1;
@@ -1075,16 +1181,17 @@
     plateCv.width = Math.round(Wc * dpr); plateCv.height = Math.round(Hc * dpr);
     const ctx = plateCtx;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const css = getComputedStyle(plateBox);
-    ctx.fillStyle = css.getPropertyValue('--canvas-bg').trim() || '#2b1a10';
+    ctx.fillStyle = getComputedStyle(plateBox).getPropertyValue('--canvas-bg').trim() || '#2b1a10';
     ctx.fillRect(0, 0, Wc, Hc);
     const { W, D } = plateSize();
-    // a vista inclui a mesa e as peças que estiverem fora dela
-    let ex = W, ey = D;
-    for (const it of montage.items) { const [w, h] = itemSize(it); ex = Math.max(ex, it.x + w); ey = Math.max(ey, it.y + h); }
-    const m = 24, sc = Math.min((Wc - 2 * m) / ex, (Hc - 2 * m) / ey);
-    const ox = m, oy = Hc - m; // y da mesa cresce para cima
-    plateMap = { sc, ox, oy };
+    // a vista inclui a mesa e as peças que estiverem fora dela (a escala não muda durante um arraste)
+    if (!plateDrag || !plateMap) {
+      let ex0 = 0, ey0 = 0, ex1 = W, ey1 = D;
+      for (const it of montage.items) { const b = itemBox(it); ex0 = Math.min(ex0, b.x0); ey0 = Math.min(ey0, b.y0); ex1 = Math.max(ex1, b.x1); ey1 = Math.max(ey1, b.y1); }
+      const m = 28, sc = Math.min((Wc - 2 * m) / (ex1 - ex0), (Hc - 2 * m) / (ey1 - ey0));
+      plateMap = { sc, ox: m - ex0 * sc + ((Wc - 2 * m) - (ex1 - ex0) * sc) / 2, oy: Hc - m + ey0 * sc - ((Hc - 2 * m) - (ey1 - ey0) * sc) / 2 };
+    }
+    const { sc, ox, oy } = plateMap;
     const P = (x, y) => [ox + x * sc, oy - y * sc];
     // mesa + grade de 10 mm
     ctx.fillStyle = 'rgba(255,153,151,0.06)';
@@ -1097,90 +1204,142 @@
     ctx.strokeStyle = 'rgba(255,153,151,0.6)'; ctx.lineWidth = 1.5;
     ctx.strokeRect(ox, oy - D * sc, W * sc, D * sc);
     ctx.fillStyle = 'rgba(255,214,205,0.75)'; ctx.font = '12px Nunito, system-ui, sans-serif';
-    ctx.fillText(`${fmt(W)} × ${fmt(D)} mm`, ox + 4, oy - D * sc - 6);
+    ctx.fillText(`mesa ${fmt(W)} × ${fmt(D)} mm`, ox + 4, oy - D * sc - 7);
     if (!montage.items.length) {
       ctx.textAlign = 'center';
       ctx.fillText('Adicione peças no card 6 para montá-las aqui.', Wc / 2, Hc / 2);
       ctx.textAlign = 'start';
       return;
     }
-    const bad = new Set(montage.items.filter(outside));
-    for (let i = 0; i < montage.items.length; i++) for (let j = i + 1; j < montage.items.length; j++) {
-      if (overlaps(montage.items[i], montage.items[j])) { bad.add(montage.items[i]); bad.add(montage.items[j]); }
-    }
+    const { bad } = collisions();
     for (const it of montage.items) {
       const f = itemXform(it);
       ctx.beginPath();
-      for (const poly of it.piece.polys) for (const ring of [poly.outer, ...poly.holes]) {
-        ring.forEach(([X, Y], i) => { const [x, y] = f(X, Y); const [px, py] = P(x, y); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+      for (const poly of itemMesh(it).polys) for (const ring of [poly.outer, ...poly.holes]) {
+        ring.forEach(([X, Y], i) => { const [px, py] = P(...f(X, Y)); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
         ctx.closePath();
       }
-      const isBad = bad.has(it), isSel = it === montage.sel;
-      ctx.fillStyle = isBad ? 'rgba(255,90,80,0.85)' : isSel ? '#ffb3b1' : '#ff9997';
+      ctx.fillStyle = bad.has(it) ? 'rgba(255,90,80,0.9)' : it === montage.sel ? '#ffb3b1' : '#ff9997';
       ctx.fill('evenodd');
-      if (isSel || isBad) {
-        const [w, h] = itemSize(it), [px, py] = P(it.x, it.y + h);
-        ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = isBad ? '#ff5a50' : '#fff'; ctx.lineWidth = 1.2;
-        ctx.strokeRect(px, py, w * sc, h * sc); ctx.restore();
-      }
+    }
+    // item escolhido: caixa girada, alças e medidas ao vivo
+    const it = montage.sel;
+    if (it) {
+      const fr = itemFrame(it), C4 = fr.corners.map((p) => P(...p));
+      ctx.save();
+      ctx.strokeStyle = '#ffffff'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.2;
+      ctx.beginPath(); C4.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.stroke();
+      ctx.setLineDash([]);
+      const [tx, ty] = P(...fr.top), [rx, ry] = P(...fr.rot);
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(rx, ry); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#6f4120'; ctx.lineWidth = 1.5;
+      for (const [x, y] of C4) { ctx.beginPath(); ctx.rect(x - 5, y - 5, 10, 10); ctx.fill(); ctx.stroke(); }
+      ctx.beginPath(); ctx.arc(rx, ry, 6.5, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+      // etiqueta: largura × comprimento (e ângulo)
+      const ang = ((Math.round(it.angle) % 360) + 360) % 360;
+      const label = `${fmt(fr.w)} × ${fmt(fr.h)} mm` + (ang ? ` · ${ang}°` : '') + (Math.abs(it.scale - 1) > 1e-3 ? ` · ${Math.round(it.scale * 100)}%` : '');
+      ctx.font = '600 12.5px Nunito, system-ui, sans-serif';
+      const tw = ctx.measureText(label).width;
+      const ys = C4.map((p) => p[1]), xs = C4.map((p) => p[0]);
+      const bx0 = Math.min(...xs), bx1 = Math.max(...xs), by0 = Math.min(...ys, ry), by1 = Math.max(...ys, ry), mid = (bx0 + bx1) / 2;
+      // etiqueta fora da peça e longe da alça de giro: embaixo, em cima, à direita ou à esquerda (o que couber)
+      const LW = tw + 14, spots = [[mid - LW / 2, by1 + 12], [mid - LW / 2, by0 - 34], [bx1 + 12, (by0 + by1) / 2 - 11], [bx0 - LW - 12, (by0 + by1) / 2 - 11]];
+      const fits = ([x, y]) => x >= 4 && y >= 4 && x + LW <= Wc - 4 && y + 22 <= Hc - 4;
+      let [lx, ly] = spots.find(fits) || [Math.max(4, Math.min(Wc - LW - 4, mid - LW / 2)), 6];
+      ctx.fillStyle = 'rgba(43,26,16,0.92)'; ctx.strokeStyle = '#ff9997'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(lx, ly, tw + 14, 22, 11) : ctx.rect(lx, ly, tw + 14, 22); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.fillText(label, lx + 7, ly + 15.5);
+      ctx.restore();
     }
   }
 
+  /** Converte o ponteiro para mm da mesa. */
+  function plateXY(e) {
+    const r = plateCv.getBoundingClientRect();
+    return [(e.clientX - r.left - plateMap.ox) / plateMap.sc, (plateMap.oy - (e.clientY - r.top)) / plateMap.sc];
+  }
+  /** O que está sob o ponteiro: alça do item escolhido, ou um item (pelo contorno ou pela caixa girada). */
   function plateHit(e) {
     if (!plateMap) return null;
-    const r = plateCv.getBoundingClientRect();
-    const x = (e.clientX - r.left - plateMap.ox) / plateMap.sc, y = (plateMap.oy - (e.clientY - r.top)) / plateMap.sc;
-    for (let i = montage.items.length - 1; i >= 0; i--) {
-      const it = montage.items[i], [w, h] = itemSize(it);
-      if (x >= it.x && x <= it.x + w && y >= it.y && y <= it.y + h) return { it, x, y };
+    const [x, y] = plateXY(e), tol = 12 / plateMap.sc; // alças fáceis de pegar (12 px)
+    const it = montage.sel;
+    if (it) {
+      const fr = itemFrame(it);
+      if (Math.hypot(x - fr.rot[0], y - fr.rot[1]) <= tol) return { kind: 'rotate', it, x, y };
+      for (const c of fr.corners) if (Math.hypot(x - c[0], y - c[1]) <= tol) return { kind: 'scale', it, x, y };
     }
-    return { it: null, x, y };
+    for (let i = montage.items.length - 1; i >= 0; i--) {
+      const o = montage.items[i];
+      if (inRing(x, y, itemFrame(o).corners)) return { kind: 'move', it: o, x, y };
+    }
+    return { kind: null, it: null, x, y };
   }
-  let plateDrag = null;
   plateCv.addEventListener('pointerdown', (e) => {
     const h = plateHit(e);
     if (!h) return;
+    e.preventDefault(); // não seleciona texto da página ao arrastar
+    plateCv.focus({ preventScroll: true }); // as teclas (setas, R, +/-) passam a agir na peça
+    if (!h.it) { montage.sel = null; drawPlate(); return; }
     montage.sel = h.it;
-    if (h.it) {
-      // a peça escolhida vai para cima das outras
-      montage.items.splice(montage.items.indexOf(h.it), 1); montage.items.push(h.it);
-      plateDrag = { it: h.it, dx: h.x - h.it.x, dy: h.y - h.it.y, moved: false };
-      plateCv.setPointerCapture(e.pointerId);
-    }
+    // a peça escolhida vai para cima das outras
+    montage.items.splice(montage.items.indexOf(h.it), 1); montage.items.push(h.it);
+    const it = h.it;
+    plateDrag = { kind: h.kind, it, moved: false, x0: h.x, y0: h.y, cx0: it.cx, cy0: it.cy, angle0: it.angle, scale0: it.scale,
+      a0: Math.atan2(h.y - it.cy, h.x - it.cx), d0: Math.max(1e-6, Math.hypot(h.x - it.cx, h.y - it.cy)) };
+    plateCv.setPointerCapture(e.pointerId);
     drawPlate();
   });
   plateCv.addEventListener('pointermove', (e) => {
     const h = plateHit(e);
-    plateCv.style.cursor = plateDrag ? 'grabbing' : h && h.it ? 'grab' : 'default';
-    if (!plateDrag || !h) return;
-    const it = plateDrag.it;
-    it.x = Math.round((h.x - plateDrag.dx) * 2) / 2; it.y = Math.round((h.y - plateDrag.dy) * 2) / 2; // passos de 0,5 mm
-    plateDrag.moved = true;
+    if (!plateDrag) {
+      plateCv.style.cursor = !h ? 'default' : h.kind === 'rotate' ? 'alias' : h.kind === 'scale' ? 'nwse-resize' : h.it ? 'grab' : 'default';
+      return;
+    }
+    const d = plateDrag, it = d.it, [x, y] = plateXY(e);
+    if (d.kind === 'move') {
+      it.cx = Math.round((d.cx0 + x - d.x0) * 2) / 2; it.cy = Math.round((d.cy0 + y - d.y0) * 2) / 2; // passos de 0,5 mm
+      plateCv.style.cursor = 'grabbing';
+    } else if (d.kind === 'rotate') {
+      let a = d.angle0 + (Math.atan2(y - it.cy, x - it.cx) - d.a0) / RAD;
+      a = e.shiftKey ? Math.round(a / 15) * 15 : Math.round(a); // Shift: de 15 em 15°
+      it.angle = ((a % 360) + 360) % 360;
+    } else if (d.kind === 'scale') {
+      // proporcional: a distância ao centro define o tamanho; arredonda para 0,5% (ou 5% com Shift)
+      let k = d.scale0 * Math.hypot(x - it.cx, y - it.cy) / d.d0;
+      k = e.shiftKey ? Math.round(k * 20) / 20 : Math.round(k * 200) / 200;
+      it.scale = Math.max(0.05, Math.min(20, k));
+    }
+    d.moved = true;
     drawPlate();
   });
   const endPlateDrag = () => {
-    if (!plateDrag) return;
-    const moved = plateDrag.moved;
+    const d = plateDrag;
+    if (!d) return;
     plateDrag = null;
-    if (moved) montageChanged();
+    if (!d.moved) { drawPlate(); return; }
+    if (d.kind === 'scale') rescaleAndUpdate(d.it); else montageChanged();
   };
   plateCv.addEventListener('pointerup', endPlateDrag);
   plateCv.addEventListener('pointercancel', endPlateDrag);
-  plateCv.addEventListener('dblclick', (e) => { const h = plateHit(e); if (h && h.it) rotateItem(h.it); });
-  function rotateItem(it) {
-    const [w0, h0] = itemSize(it);
-    it.rot = (it.rot + 1) & 3; // gira 90° em torno do centro
-    const [w1, h1] = itemSize(it);
-    it.x += (w0 - w1) / 2; it.y += (h0 - h1) / 2;
-    montageChanged();
+  /** Depois de redimensionar: refaz a malha no novo tamanho (espessura da borda continua exata). */
+  function rescaleAndUpdate(it) {
+    mInfo('Ajustando o tamanho da peça…');
+    setTimeout(() => {
+      try { rebuildItem(it); montageChanged(); } catch (err) { console.error(err); mInfo('Erro: ' + err.message, 'err'); }
+    }, 20);
   }
+  plateCv.addEventListener('dblclick', (e) => { const h = plateHit(e); if (h && h.it) rotateItem(h.it, 90); });
+  function rotateItem(it, deg) { it.angle = (((Math.round(it.angle + deg)) % 360) + 360) % 360; montageChanged(); }
   plateCv.addEventListener('keydown', (e) => {
     const it = montage.sel;
     if (!it) return;
     const step = e.shiftKey ? 10 : 1;
     const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key];
-    if (d) { e.preventDefault(); it.x += d[0]; it.y += d[1]; montageChanged(); }
-    else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); rotateItem(it); }
+    if (d) { e.preventDefault(); it.cx += d[0]; it.cy += d[1]; montageChanged(); }
+    else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); rotateItem(it, e.shiftKey ? -15 : 15); }
+    else if (e.key === '+' || e.key === '=' || e.key === '-') {
+      e.preventDefault(); it.scale = Math.max(0.05, it.scale * (e.key === '-' ? 1 / 1.05 : 1.05)); rescaleAndUpdate(it);
+    } else if (e.key === 'Escape') { montage.sel = null; drawPlate(); }
   });
 
   // ------------------------------------------------------------ pré-visualização 3D (canvas, sem bibliotecas)

@@ -15,7 +15,8 @@ As versões anteriores continuam disponíveis:
   ficam uma ao lado da outra. As divisórias entre elas podem ser arrastadas (ou ajustadas com as setas do
   teclado); duplo clique numa divisória volta ao tamanho padrão. O tamanho escolhido fica salvo.
   A divisória da pré-visualização aumenta/diminui as duas imagens igualmente; a divisória entre as imagens
-  muda só as duas imagens, sem mexer na pré-visualização.
+  muda só as duas imagens, sem mexer na pré-visualização. Cada janela de imagem ocupa só a largura de que a
+  imagem precisa, sem espaço vazio entre os cards: o que sobra fica para a pré-visualização.
 - **Menus recolhidos ao entrar**: só o card "1 imagem" começa aberto.
 - **Menu vertical / menu horizontal**: chave no cabeçalho. No horizontal, os cards ficam numa faixa logo
   abaixo do cabeçalho e as janelas usam a largura toda. A escolha fica salva.
@@ -109,9 +110,16 @@ No canto superior direito há um botão liga-desliga para o tema claro/escuro (a
    - em cada peça dá para escolher o número de **cópias** ou tirá-la da montagem (×);
    - **Largura (X)** e **comprimento (Y) da mesa** e **Espaço entre as peças**: cada peça nova vai para o
      primeiro lugar livre; **Organizar automaticamente** reorganiza todas;
-   - na aba **Mesa** da janela de pré-visualização, as peças aparecem vistas de cima: **arraste** para
-     mudar a posição, **duplo clique** (ou a tecla R) gira 90°, e as setas movem 1 mm (Shift: 10 mm).
-     Peças fora da mesa ou encostadas/sobrepostas ficam em vermelho;
+   - na aba **Mesa** da janela de pré-visualização, as peças aparecem vistas de cima. Clique numa peça
+     para escolhê-la:
+     - **arraste** para mudar a posição;
+     - a **alça redonda** gira em qualquer ângulo (com Shift, de 15 em 15°); duplo clique gira 90°;
+     - as **alças dos cantos** redimensionam mantendo a proporção (com Shift, de 5 em 5%). A largura ×
+       comprimento aparece ao vivo. Ao soltar, a peça é refeita no novo tamanho, e a borda continua com a
+       espessura escolhida no card STL;
+     - teclado: setas movem 1 mm (Shift: 10 mm), R gira 15°, + e − mudam o tamanho, Esc tira a seleção.
+
+     Peças fora da mesa ou se tocando ficam em vermelho;
    - **Ver montagem em 3D** mostra o resultado e **Baixar montagem** salva tudo em um único `montagem.stl`.
 
 ## Como funciona

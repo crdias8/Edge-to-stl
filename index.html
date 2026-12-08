@@ -162,6 +162,7 @@
   .scroller canvas { border-radius: 0; }
   .zoombar { display: flex; gap: 3px; align-items: center; padding: 2px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); }
   .zoombar button { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border: 0; }
+  .zlabel, aside h2, main { user-select: none; -webkit-user-select: none; } /* arrastar e duplo clique não selecionam texto */
   .zlabel { font-size: 12px; color: var(--muted); min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
   #preview3d { width: 100%; flex: 1; min-height: 80px; border-radius: 10px; background: var(--canvas-bg); position: relative; overflow: hidden; }
   #status { font-size: 13px; color: var(--muted); min-height: 1.4em; }
@@ -353,7 +354,7 @@
 
     <section class="card">
       <h2><span><span class="n">6</span>Juntar peças</span></h2>
-      <p class="hint" style="margin-top:0">Para imprimir várias imagens de uma vez: edite uma imagem, clique em <b>Adicionar peça atual</b>, carregue a próxima imagem (card 1) e repita. No fim, baixe todas juntas em um único STL. Na aba <b>Mesa</b> (janela de pré-visualização) dá para arrastar as peças; duplo clique gira 90°.</p>
+      <p class="hint" style="margin-top:0">Para imprimir várias imagens de uma vez: edite uma imagem, clique em <b>Adicionar peça atual</b>, carregue a próxima imagem (card 1) e repita. No fim, baixe todas juntas em um único STL. Na aba <b>Mesa</b> (janela de pré-visualização): arraste para mover, a alça redonda gira e as alças dos cantos redimensionam, mostrando largura × comprimento.</p>
       <div class="btns"><button id="mAdd" class="primary" disabled>Adicionar peça atual</button></div>
       <div id="mList" class="pieces"></div>
       <label class="row"><span>Largura da mesa — X (mm)</span><input id="mPlate" type="number" min="20" step="5" value="220"></label>
@@ -384,12 +385,12 @@
       <div class="vhead"><h3>Pré-visualização <small id="meshInfo"></small></h3>
         <div class="vtabs" role="group" aria-label="Vista"><button type="button" data-tab="3d" aria-pressed="true">3D</button><button type="button" data-tab="plate" aria-pressed="false" title="Mesa de impressão vista de cima: arraste as peças da montagem">Mesa</button></div></div>
       <div id="preview3d"><div class="empty">Gere o STL para ver a pré-visualização.</div></div>
-      <div id="plateView" hidden><canvas id="plateCanvas" tabindex="0" aria-label="Mesa de impressão: arraste as peças; duplo clique ou R gira 90°; setas movem 1 mm (Shift: 10 mm)"></canvas></div>
+      <div id="plateView" hidden><canvas id="plateCanvas" tabindex="0" aria-label="Mesa de impressão: arraste as peças; alça redonda gira; cantos redimensionam; R gira 15°; + e - mudam o tamanho; setas movem 1 mm (Shift: 10 mm)"></canvas></div>
     </div></div>
   </main>
 </div>
 
-<script src="core.js?v=2.2.1"></script>
-<script src="app.js?v=2.2.1"></script>
+<script src="core.js?v=2.2.3"></script>
+<script src="app.js?v=2.2.3"></script>
 </body>
 </html>
