@@ -1,4 +1,4 @@
-# Nana Tool — versão 2.1
+# Nana Tool — versão 2.2
 
 Programa que pega uma imagem, encontra o contorno e gera um arquivo **STL** para impressão 3D.
 
@@ -6,7 +6,18 @@ Funciona inteiro no navegador, sem instalação e sem internet: basta abrir o `i
 
 As versões anteriores continuam disponíveis:
 [`versoes/v1/`](versoes/v1/) (https://crdias8.github.io/Edge-to-stl/versoes/v1/) e
-[`versoes/v2.0/`](versoes/v2.0/) (https://crdias8.github.io/Edge-to-stl/versoes/v2.0/).
+[`versoes/v2.0/`](versoes/v2.0/) (https://crdias8.github.io/Edge-to-stl/versoes/v2.0/) e
+[`versoes/v2.1/`](versoes/v2.1/) (https://crdias8.github.io/Edge-to-stl/versoes/v2.1/).
+
+## Novidades da versão 2.2
+
+- **Janelas lado a lado**: em tela larga, "imagem original + contorno", "imagem preta" e "pré-visualização 3D"
+  ficam uma ao lado da outra. As divisórias entre elas podem ser arrastadas (ou ajustadas com as setas do
+  teclado); duplo clique numa divisória volta ao tamanho padrão. O tamanho escolhido fica salvo.
+- **Menus recolhidos ao entrar**: só o card "1 imagem" começa aberto.
+- **Menu vertical / menu horizontal**: chave no cabeçalho. No horizontal, os cards ficam numa faixa logo
+  abaixo do cabeçalho e as janelas usam a largura toda. A escolha fica salva.
+- **Juntar peças** (card 6): edite várias imagens, uma após a outra, e baixe todas em um único STL.
 
 ## Novidades da versão 2.1
 
@@ -88,6 +99,13 @@ No canto superior direito há um botão liga-desliga para o tema claro/escuro (a
 
    Clique em **Gerar STL**: aparece uma pré-visualização 3D (arraste para girar, role para dar zoom).
    Depois clique em **Baixar STL**.
+
+6. **Juntar peças** (para imprimir várias imagens de uma vez):
+   - edite a imagem e clique em **Adicionar peça atual** (usa os ajustes do card STL);
+   - carregue a próxima imagem no card 1, ajuste e adicione de novo — quantas quiser;
+   - em cada peça dá para escolher o número de **cópias** ou tirá-la da montagem (×);
+   - **Largura da mesa** e **Espaço entre as peças** definem como as peças são organizadas em fileiras;
+   - **Ver montagem em 3D** mostra o resultado e **Baixar montagem** salva tudo em um único `montagem.stl`.
 
 ## Como funciona
 

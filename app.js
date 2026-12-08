@@ -81,6 +81,7 @@
     setThrFromGray(C.otsu(blurredGray()));
     renderBgList();
     $('build').disabled = false;
+    $('mAdd').disabled = false;
     setZoom(1);
     clearStl();
     update();
@@ -561,18 +562,85 @@
   // 100% = a imagem inteira cabe no quadro. Abaixo de 100% o quadro (e o card) encolhe junto.
   const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
   const scrollers = [...document.querySelectorAll('.scroller')];
-  const viewsEl = document.querySelector('.views');
+  const mainEl = document.querySelector('main');
 
-  /** Espaço disponível para cada imagem (largura × altura em px de tela). */
-  function frameBox() {
-    const two = window.innerWidth > 1100;
-    const r = viewsEl.getBoundingClientRect();
-    const gap = 16, pad = 26; // padding + borda do card
-    const head = Math.max(30, ...[...document.querySelectorAll('.vhead')].map((e) => e.offsetHeight)) + 8;
-    const cellW = two ? (r.width - gap) / 2 : r.width;
-    let cellH;
-    if (window.innerWidth <= 860) cellH = window.innerHeight * 0.6; // telas pequenas: tudo empilhado
-    else cellH = two ? r.height : (r.height - gap) / 2;
+  // Painéis: tela larga = três janelas lado a lado; média = as duas imagens em cima e o 3D embaixo;
+  // estreita (celular) = tudo empilhado. As divisórias (g1, g2) ajustam os tamanhos e ficam salvas.
+  const panes = { f1: 1, f2: 1, f3: 1, split: 0.6 };
+  try { Object.assign(panes, JSON.parse(localStorage.getItem('nana.panes') || '{}') || {}); } catch (e) { /* ignora */ }
+  let paneMode = '';
+  function paneLayout() {
+    const mobile = window.innerWidth <= 860;
+    const mode = mobile ? 'mobile' : mainEl.clientWidth >= 900 ? 'wide' : 'medium';
+    if (mode !== paneMode) { mainEl.classList.remove('wide', 'medium', 'mobile'); mainEl.classList.add(mode); paneMode = mode; }
+    const f = (v) => Math.max(0.05, +v || 1).toFixed(4) + 'fr';
+    if (mode === 'wide') {
+      mainEl.style.gridTemplateColumns = `minmax(0,${f(panes.f1)}) 12px minmax(0,${f(panes.f2)}) 12px minmax(0,${f(panes.f3)})`;
+      mainEl.style.gridTemplateRows = 'minmax(0,1fr)';
+    } else if (mode === 'medium') {
+      const s = Math.min(0.85, Math.max(0.15, panes.split));
+      mainEl.style.gridTemplateColumns = `minmax(0,${f(panes.f1)}) 12px minmax(0,${f(panes.f2)})`;
+      mainEl.style.gridTemplateRows = `minmax(0,${s.toFixed(4)}fr) 12px minmax(0,${(1 - s).toFixed(4)}fr)`;
+    } else {
+      mainEl.style.gridTemplateColumns = mainEl.style.gridTemplateRows = '';
+    }
+  }
+  function savePanes() { try { localStorage.setItem('nana.panes', JSON.stringify(panes)); } catch (e) { /* ignora */ } }
+  function panesChanged(save) { paneLayout(); layoutFrames(); render(); requestDraw(); if (save) savePanes(); }
+
+  /** Liga uma divisória: `onDrag(ev)` recebe o evento do ponteiro; `onKey(dir)` as setas (-1 / +1). */
+  function bindGutter(g, onDrag, onKey) {
+    g.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      g.setPointerCapture(e.pointerId);
+      g.classList.add('dragging');
+      const move = (ev) => { onDrag(ev); panesChanged(false); };
+      const up = (ev) => {
+        g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up);
+        g.classList.remove('dragging');
+        onDrag(ev); panesChanged(true);
+      };
+      g.addEventListener('pointermove', move);
+      g.addEventListener('pointerup', up);
+    });
+    g.addEventListener('keydown', (e) => {
+      const dir = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+      if (!dir) return;
+      e.preventDefault(); onKey(dir); panesChanged(true);
+    });
+  }
+  /** Divide o total a+b conforme a posição do ponteiro entre o começo do painel A e o fim do painel B. */
+  function splitPair(ka, kb, A, B, pos, horizontal) {
+    const ra = A.getBoundingClientRect(), rb = B.getBoundingClientRect();
+    const start = horizontal ? ra.left : ra.top, end = horizontal ? rb.right : rb.bottom;
+    const tot = panes[ka] + panes[kb];
+    const t = Math.min(0.88, Math.max(0.12, (pos - start) / Math.max(1, end - start)));
+    panes[ka] = tot * t; panes[kb] = tot * (1 - t);
+  }
+  const nudgePair = (ka, kb, dir) => {
+    const tot = panes[ka] + panes[kb];
+    const t = Math.min(0.88, Math.max(0.12, panes[ka] / tot + dir * 0.05));
+    panes[ka] = tot * t; panes[kb] = tot * (1 - t);
+  };
+  const paneOrig = $('paneOrig'), paneMask = $('paneMask'), pane3d = $('pane3d');
+  bindGutter($('g1'), (ev) => splitPair('f1', 'f2', paneOrig, paneMask, ev.clientX, true), (d) => nudgePair('f1', 'f2', d));
+  bindGutter($('g2'), (ev) => {
+    if (paneMode === 'wide') splitPair('f2', 'f3', paneMask, pane3d, ev.clientX, true);
+    else { const r = mainEl.getBoundingClientRect(); panes.split = Math.min(0.85, Math.max(0.15, (ev.clientY - r.top) / r.height)); }
+  }, (d) => {
+    if (paneMode === 'wide') nudgePair('f2', 'f3', d);
+    else panes.split = Math.min(0.85, Math.max(0.15, panes.split + d * 0.05));
+  });
+  for (const g of [$('g1'), $('g2')]) g.addEventListener('dblclick', () => { Object.assign(panes, { f1: 1, f2: 1, f3: 1, split: 0.6 }); panesChanged(true); });
+  paneLayout();
+
+  /** Espaço disponível para a imagem dentro do painel (largura × altura em px de tela). */
+  function frameBox(sc) {
+    const pane = sc.closest('.pane'), view = sc.closest('.view');
+    const pad = 26; // padding + borda do card
+    const head = Math.max(30, view.querySelector('.vhead').offsetHeight) + 8;
+    const cellW = pane.clientWidth;
+    const cellH = paneMode === 'mobile' ? window.innerHeight * 0.6 : pane.clientHeight;
     return { bw: Math.max(40, cellW - pad), bh: Math.max(40, cellH - pad - head), cellW };
   }
 
@@ -582,10 +650,10 @@
     layoutFramesOnce(); layoutFramesOnce();
   }
   function layoutFramesOnce() {
-    const { bw, bh, cellW } = frameBox();
-    const fit = Math.min(bw / state.w, bh / state.h);
-    const cw = state.w * fit * state.zoom, ch = state.h * fit * state.zoom;
     for (const sc of scrollers) {
+      const { bw, bh, cellW } = frameBox(sc);
+      const fit = Math.min(bw / state.w, bh / state.h);
+      const cw = state.w * fit * state.zoom, ch = state.h * fit * state.zoom;
       const cv = sc.querySelector('canvas');
       cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
       sc.style.width = Math.min(cw, bw) + 'px';
@@ -598,8 +666,8 @@
   let relayout = 0;
   if (window.ResizeObserver) new ResizeObserver(() => {
     cancelAnimationFrame(relayout);
-    relayout = requestAnimationFrame(() => { layoutFrames(); render(); });
-  }).observe(viewsEl);
+    relayout = requestAnimationFrame(() => { paneLayout(); layoutFrames(); render(); });
+  }).observe(mainEl);
 
   function setZoom(z, anchor) {
     // mantém o ponto central (ou o ponto sob o mouse) no lugar
@@ -681,40 +749,7 @@
   for (const id of ['widthMM', 'thick', 'height', 'side', 'mode', 'stlSmooth']) {
     $(id).addEventListener('input', () => { clearStl(); updateInfo(); });
   }
-  window.addEventListener('resize', () => { layoutFrames(); render(); });
-
-  // divisória arrastável entre as imagens e a pré-visualização 3D
-  const splitter = $('splitter'), mainEl = document.querySelector('main');
-  function setSplit(frac, save) {
-    frac = Math.min(0.85, Math.max(0.2, frac));
-    mainEl.style.setProperty('--split', (frac * 100).toFixed(1) + '%');
-    layoutFrames(); render(); requestDraw();
-    if (save) try { localStorage.setItem('nana.split', String(frac)); } catch (e) { /* ignora */ }
-  }
-  try { const v = +localStorage.getItem('nana.split'); if (v > 0) mainEl.style.setProperty('--split', (Math.min(0.85, Math.max(0.2, v)) * 100).toFixed(1) + '%'); } catch (e) { /* ignora */ }
-  splitter.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    splitter.setPointerCapture(e.pointerId);
-    const move = (ev) => {
-      const r = mainEl.getBoundingClientRect();
-      setSplit((ev.clientY - r.top - 16) / (r.height - 32), false);
-    };
-    const up = (ev) => {
-      splitter.removeEventListener('pointermove', move);
-      splitter.removeEventListener('pointerup', up);
-      move(ev);
-      const r = mainEl.getBoundingClientRect();
-      setSplit((ev.clientY - r.top - 16) / (r.height - 32), true);
-    };
-    splitter.addEventListener('pointermove', move);
-    splitter.addEventListener('pointerup', up);
-  });
-  splitter.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-    e.preventDefault();
-    const cur = parseFloat(getComputedStyle(mainEl).getPropertyValue('--split')) || 60;
-    setSplit(cur / 100 + (e.key === 'ArrowUp' ? -0.05 : 0.05), true);
-  });
+  window.addEventListener('resize', () => { paneLayout(); layoutFrames(); render(); });
 
   function updateInfo() {
     const wall = $('mode').value === 'wall';
@@ -735,38 +770,45 @@
 
   // ------------------------------------------------------------ STL
   function clearStl() {
-    state.stl = null;
+    state.stl = null; state.mesh = null;
     $('download').disabled = true;
     if ($('status').className !== 'err') setStatus('');
   }
 
-  $('build').addEventListener('click', () => {
-    if (!state.mask) return;
+  /** Lê os campos do card STL; lança erro com mensagem para o usuário se algo estiver inválido. */
+  function stlParams() {
     const widthMM = +$('widthMM').value, thickness = +$('thick').value, height = +$('height').value;
     const mode = $('mode').value, side = $('side').value;
-    if (!(widthMM > 0) || !(height > 0) || (mode === 'wall' && !(thickness > 0))) {
-      setStatus('Informe largura, espessura e altura maiores que zero.', 'err');
-      return;
-    }
-    if (!state.mask.some((v) => v)) { setStatus('A imagem preta está vazia — ajuste o limiar.', 'err'); return; }
+    if (!(widthMM > 0) || !(height > 0) || (mode === 'wall' && !(thickness > 0))) throw new Error('Informe largura, espessura e altura maiores que zero.');
+    if (!state.mask || !state.mask.some((v) => v)) throw new Error('A imagem preta está vazia — ajuste o limiar.');
+    return { mmPerPx: widthMM / state.w, thickness, height, mode, side, smooth: Math.max(0, +$('stlSmooth').value || 0) };
+  }
+  /** Gera a malha da imagem atual com os parâmetros do card STL. */
+  function currentMesh() {
+    const p = stlParams();
+    const mesh = C.buildMesh(state.mask, state.w, state.h, p);
+    if (!mesh.count) throw new Error('Nenhuma geometria gerada — a borda pode estar fina demais.');
+    mesh.height = p.height;
+    return mesh;
+  }
+  const sizeText = (bytes) => { const kb = bytes / 1024; return kb > 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb.toFixed(0) + ' KB'; };
+
+  $('build').addEventListener('click', () => {
+    if (!state.mask) return;
+    try { stlParams(); } catch (err) { setStatus(err.message, 'err'); return; }
     setStatus('Gerando…');
     $('build').disabled = true;
     setTimeout(() => {
       try {
         const t0 = performance.now();
-        const mesh = C.buildMesh(state.mask, state.w, state.h, {
-          mmPerPx: widthMM / state.w, thickness, height, mode, side,
-          smooth: Math.max(0, +$('stlSmooth').value || 0),
-        });
-        if (!mesh.count) throw new Error('Nenhuma geometria gerada — a borda pode estar fina demais.');
+        const mesh = currentMesh();
         state.stl = C.toBinarySTL(mesh.tris);
+        state.mesh = mesh;
         const b = mesh.bounds;
-        const kb = state.stl.byteLength / 1024;
         setStatus(`Pronto em ${((performance.now() - t0) / 1000).toFixed(1)} s — ${mesh.count.toLocaleString('pt-BR')} triângulos, ` +
-          `${fmt(b.maxX - b.minX)} × ${fmt(b.maxY - b.minY)} × ${fmt(height)} mm, ` +
-          `${kb > 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb.toFixed(0) + ' KB'}.`, 'ok');
+          `${fmt(b.maxX - b.minX)} × ${fmt(b.maxY - b.minY)} × ${fmt(mesh.height)} mm, ${sizeText(state.stl.byteLength)}.`, 'ok');
         $('download').disabled = false;
-        show3d(mesh);
+        show3d(mesh, 'peça atual');
       } catch (err) {
         console.error(err);
         setStatus('Erro: ' + err.message, 'err');
@@ -783,21 +825,21 @@
     window.claude.use('downloads').then((d) => { downloadsApi = d; }).catch(() => {});
   }
 
-  $('download').addEventListener('click', async () => {
-    if (!state.stl) return;
-    const fname = `${state.name}.stl`;
+  /** Salva um STL binário (no claude.ai vai dentro de um .zip). Retorna a mensagem de status. */
+  async function saveStl(buf, base, setMsg) {
+    const fname = `${base}.stl`;
     if (downloadsApi) {
       try {
-        const zip = C.makeZip([{ name: fname, data: new Uint8Array(state.stl) }]);
-        await downloadsApi.save({ filename: `${state.name}.zip`, data: new Blob([zip]) });
-        setStatus(`Salvo ${state.name}.zip (contém ${fname}).`, 'ok');
+        const zip = C.makeZip([{ name: fname, data: new Uint8Array(buf) }]);
+        await downloadsApi.save({ filename: `${base}.zip`, data: new Blob([zip]) });
+        setMsg(`Salvo ${base}.zip (contém ${fname}).`, 'ok');
       } catch (err) {
-        if (err && err.code === 'declined') setStatus('Download cancelado.');
-        else setStatus('Não foi possível salvar: ' + ((err && (err.message || err.code)) || err), 'err');
+        if (err && err.code === 'declined') setMsg('Download cancelado.');
+        else setMsg('Não foi possível salvar: ' + ((err && (err.message || err.code)) || err), 'err');
       }
       return;
     }
-    const blob = new Blob([state.stl], { type: 'model/stl' });
+    const blob = new Blob([buf], { type: 'model/stl' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = fname;
@@ -805,12 +847,114 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  $('download').addEventListener('click', () => { if (state.stl) saveStl(state.stl, state.name, setStatus); });
+
+  // ------------------------------------------------------------ juntar peças (várias imagens em um STL)
+  // Cada peça guarda a malha pronta (em mm). A montagem distribui as peças em fileiras na mesa.
+  const montage = { pieces: [], seq: 0 };
+  const mInfo = (msg, cls = '') => { const el = $('mInfo'); el.textContent = msg; el.className = 'hint' + (cls ? ' ' + cls : ''); };
+
+  function thumbOfMask() {
+    const c = document.createElement('canvas');
+    const s = 80 / Math.max(state.w, state.h);
+    c.width = Math.max(1, Math.round(state.w * s)); c.height = Math.max(1, Math.round(state.h * s));
+    c.getContext('2d').drawImage(cvMask, 0, 0, c.width, c.height);
+    return c.toDataURL('image/png');
+  }
+
+  $('mAdd').addEventListener('click', () => {
+    if (!state.mask) return;
+    $('mAdd').disabled = true;
+    mInfo('Gerando a peça…');
+    setTimeout(() => {
+      try {
+        // reaproveita o STL já gerado (se nada mudou desde então); senão gera agora
+        const mesh = state.stl && state.mesh ? state.mesh : currentMesh();
+        const used = montage.pieces.filter((p) => p.base === state.name).length;
+        montage.pieces.push({ id: ++montage.seq, base: state.name, name: used ? `${state.name} (${used + 1})` : state.name,
+          tris: mesh.tris, bounds: mesh.bounds, height: mesh.height, qty: 1, thumb: thumbOfMask() });
+        renderPieces();
+        showMontage();
+      } catch (err) {
+        console.error(err);
+        mInfo('Erro: ' + err.message, 'err');
+      } finally {
+        $('mAdd').disabled = !state.mask;
+      }
+    }, 30);
+  });
+
+  function renderPieces() {
+    const list = $('mList');
+    list.textContent = '';
+    for (const p of montage.pieces) {
+      const row = document.createElement('div');
+      row.className = 'piece';
+      const img = document.createElement('img'); img.src = p.thumb; img.alt = '';
+      const info = document.createElement('div'); info.className = 'pinfo';
+      const b = p.bounds;
+      const nm = document.createElement('b'); nm.textContent = p.name; nm.title = p.name;
+      const sz = document.createElement('small'); sz.textContent = `${fmt(b.maxX - b.minX)} × ${fmt(b.maxY - b.minY)} × ${fmt(p.height)} mm`;
+      info.append(nm, sz);
+      const qty = document.createElement('input');
+      qty.type = 'number'; qty.min = '1'; qty.max = '50'; qty.step = '1'; qty.value = p.qty; qty.title = 'Cópias desta peça';
+      qty.setAttribute('aria-label', 'Cópias de ' + p.name);
+      qty.addEventListener('input', () => { const v = Math.round(+qty.value); if (v >= 1 && v <= 50) { p.qty = v; showMontage(); } });
+      qty.addEventListener('change', () => { qty.value = p.qty; });
+      const del = document.createElement('button'); del.className = 'del'; del.textContent = '×'; del.title = 'Tirar da montagem';
+      del.setAttribute('aria-label', 'Tirar ' + p.name + ' da montagem');
+      del.addEventListener('click', () => { montage.pieces = montage.pieces.filter((q) => q !== p); renderPieces(); showMontage(); });
+      row.append(img, info, qty, del);
+      list.appendChild(row);
+    }
+    const has = montage.pieces.length > 0;
+    $('mView').disabled = $('mDownload').disabled = $('mClear').disabled = !has;
+    if (!has) mInfo('Nenhuma peça ainda.');
+  }
+
+  /** Organiza as peças (com as cópias) em fileiras na mesa e junta tudo em uma malha só. */
+  function buildMontage() {
+    const plate = Math.max(1, +$('mPlate').value || 220), gap = Math.max(0, +$('mGap').value || 0);
+    const items = [];
+    for (const p of montage.pieces) for (let c = 0; c < p.qty; c++) items.push(p);
+    let total = 0;
+    for (const p of items) total += p.tris.length;
+    const tris = new Float32Array(total);
+    let x = 0, y = 0, rowH = 0, o = 0, maxX = 0, maxH = 0, tooWide = false;
+    for (const p of items) {
+      const b = p.bounds, pw = b.maxX - b.minX, ph = b.maxY - b.minY;
+      if (pw > plate) tooWide = true;
+      if (x > 0 && x + pw > plate) { x = 0; y += rowH + gap; rowH = 0; }
+      const dx = x - b.minX, dy = y - b.minY, t = p.tris;
+      for (let i = 0; i < t.length; i += 3) { tris[o++] = t[i] + dx; tris[o++] = t[i + 1] + dy; tris[o++] = t[i + 2]; }
+      x += pw + gap; rowH = Math.max(rowH, ph); maxX = Math.max(maxX, x - gap); maxH = Math.max(maxH, p.height);
+    }
+    const bounds = { minX: 0, minY: 0, maxX, maxY: y + rowH };
+    return { tris, count: tris.length / 9, bounds, height: maxH, n: items.length, tooWide, plate };
+  }
+
+  function showMontage() {
+    if (!montage.pieces.length) return;
+    const m = buildMontage();
+    show3d(m, `montagem: ${m.n} ${m.n === 1 ? 'peça' : 'peças'}`);
+    const fits = m.bounds.maxX <= m.plate + 1e-6;
+    mInfo(`${m.n} ${m.n === 1 ? 'peça' : 'peças'} — área ocupada ${fmt(m.bounds.maxX)} × ${fmt(m.bounds.maxY)} mm, ` +
+      `${m.count.toLocaleString('pt-BR')} triângulos.` + (m.tooWide || !fits ? ' Atenção: alguma peça é mais larga que a mesa.' : ''), m.tooWide ? 'err' : '');
+  }
+  $('mView').addEventListener('click', showMontage);
+  for (const id of ['mPlate', 'mGap']) $(id).addEventListener('input', () => { if (montage.pieces.length) showMontage(); });
+  $('mClear').addEventListener('click', () => { montage.pieces = []; renderPieces(); });
+  $('mDownload').addEventListener('click', () => {
+    if (!montage.pieces.length) return;
+    const m = buildMontage();
+    saveStl(C.toBinarySTL(m.tris), 'montagem', mInfo);
   });
 
   // ------------------------------------------------------------ pré-visualização 3D (canvas, sem bibliotecas)
   const view = { canvas: null, ctx: null, tris: null, n: 0, size: 1, zmax: 1, yaw: -0.6, pitch: 0.9, zoom: 1, dirty: false };
 
-  function show3d(mesh) {
+  function show3d(mesh, label) {
     const box = $('preview3d');
     if (!view.canvas) {
       box.innerHTML = '';
@@ -845,7 +989,7 @@
     view.n = t.length / 9;
     view.size = Math.max(b.maxX - b.minX, b.maxY - b.minY, view.zmax, 1e-3);
     view.zoom = 1;
-    $('meshInfo').textContent = '— arraste para girar, role para zoom';
+    $('meshInfo').textContent = `— ${label || 'peça atual'} · arraste para girar, role para zoom`;
     requestDraw();
   }
 
@@ -940,8 +1084,7 @@
 
   // ------------------------------------------------------------ cards recolhíveis
   const CHEV = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  let collapsedSaved = {};
-  try { collapsedSaved = JSON.parse(localStorage.getItem('edge2stl.collapsed') || '{}') || {}; } catch (e) { /* sem armazenamento */ }
+  // ao entrar no site, só o card 1 (Imagem) fica aberto
   document.querySelectorAll('aside section.card').forEach((card, idx) => {
     const h2 = card.querySelector('h2');
     const body = document.createElement('div');
@@ -953,20 +1096,17 @@
     btn.type = 'button';
     btn.innerHTML = CHEV;
     h2.appendChild(btn);
-    const key = 'c' + idx;
     const apply = (collapsed) => {
       card.classList.toggle('collapsed', collapsed);
       btn.setAttribute('aria-expanded', String(!collapsed));
       btn.title = collapsed ? 'Mostrar' : 'Recolher';
       btn.setAttribute('aria-label', btn.title);
     };
-    apply(!!collapsedSaved[key]);
+    apply(idx !== 0);
     h2.addEventListener('click', () => {
       const c = !card.classList.contains('collapsed');
       apply(c);
       if (c) cancelToolsIn(card); // card recolhido: a ferramenta dele deixa de valer
-      collapsedSaved[key] = c;
-      try { localStorage.setItem('edge2stl.collapsed', JSON.stringify(collapsedSaved)); } catch (e) { /* ignora */ }
     });
   });
 
@@ -992,6 +1132,10 @@
   aside.addEventListener('click', onOtherControl, true);
   aside.addEventListener('input', onOtherControl, true);
 
+  // trocar o menu (vertical/horizontal) muda o espaço das janelas
+  window.addEventListener('nana-menu', () => { paneLayout(); layoutFrames(); render(); requestDraw(); });
+
+  renderPieces();
   syncPolyUi();
   syncThrHint();
   updateInfo();
