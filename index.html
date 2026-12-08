@@ -124,6 +124,13 @@
   .gutter:hover::before, .gutter:focus-visible::before, .gutter.dragging::before { background: var(--pink); }
   .gutter:focus-visible { outline: none; }
   .view3d { flex: 1; min-width: 0; min-height: 120px; display: flex; flex-direction: column; }
+  .vtabs { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); }
+  .vtabs button { border: 0; padding: 3px 12px; font-size: 12.5px; }
+  .vtabs button[aria-pressed="true"] { background: var(--pink); color: #3b210f; }
+  #plateView { flex: 1; min-height: 80px; border-radius: 10px; overflow: hidden; position: relative; background: var(--canvas-bg); }
+  #plateView[hidden], #preview3d[hidden] { display: none; }
+  #plateCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #plateCanvas:focus-visible { outline: 2px solid var(--pink); outline-offset: -2px; }
   .view { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px 12px; min-width: 0; max-width: 100%; }
   .view .vhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
   .view .vhead h3 { margin: 2px; }
@@ -346,12 +353,14 @@
 
     <section class="card">
       <h2><span><span class="n">6</span>Juntar peças</span></h2>
-      <p class="hint" style="margin-top:0">Para imprimir várias imagens de uma vez: edite uma imagem, clique em <b>Adicionar peça atual</b>, carregue a próxima imagem (card 1) e repita. No fim, baixe todas juntas em um único STL, já organizadas lado a lado na mesa.</p>
+      <p class="hint" style="margin-top:0">Para imprimir várias imagens de uma vez: edite uma imagem, clique em <b>Adicionar peça atual</b>, carregue a próxima imagem (card 1) e repita. No fim, baixe todas juntas em um único STL. Na aba <b>Mesa</b> (janela de pré-visualização) dá para arrastar as peças; duplo clique gira 90°.</p>
       <div class="btns"><button id="mAdd" class="primary" disabled>Adicionar peça atual</button></div>
       <div id="mList" class="pieces"></div>
-      <label class="row"><span>Largura da mesa (mm)</span><input id="mPlate" type="number" min="20" step="5" value="220"></label>
+      <label class="row"><span>Largura da mesa — X (mm)</span><input id="mPlate" type="number" min="20" step="5" value="220"></label>
+      <label class="row"><span>Comprimento da mesa — Y (mm)</span><input id="mPlateD" type="number" min="20" step="5" value="220"></label>
       <label class="row"><span>Espaço entre as peças (mm)</span><input id="mGap" type="number" min="0" step="1" value="5"></label>
       <div class="btns">
+        <button id="mArrange" disabled>Organizar automaticamente</button>
         <button id="mView" disabled>Ver montagem em 3D</button>
         <button id="mDownload" disabled>Baixar montagem</button>
         <button id="mClear" disabled>Limpar</button>
@@ -372,13 +381,15 @@
     </div></div>
     <div class="gutter" id="g2" role="separator" tabindex="0" title="Arraste para mudar o tamanho das janelas (setas também; duplo clique volta ao padrão)"></div>
     <div class="pane" id="pane3d"><div class="view view3d">
-      <h3>Pré-visualização 3D <small id="meshInfo"></small></h3>
+      <div class="vhead"><h3>Pré-visualização <small id="meshInfo"></small></h3>
+        <div class="vtabs" role="group" aria-label="Vista"><button type="button" data-tab="3d" aria-pressed="true">3D</button><button type="button" data-tab="plate" aria-pressed="false" title="Mesa de impressão vista de cima: arraste as peças da montagem">Mesa</button></div></div>
       <div id="preview3d"><div class="empty">Gere o STL para ver a pré-visualização.</div></div>
+      <div id="plateView" hidden><canvas id="plateCanvas" tabindex="0" aria-label="Mesa de impressão: arraste as peças; duplo clique ou R gira 90°; setas movem 1 mm (Shift: 10 mm)"></canvas></div>
     </div></div>
   </main>
 </div>
 
-<script src="core.js?v=2.2"></script>
-<script src="app.js?v=2.2"></script>
+<script src="core.js?v=2.2.1"></script>
+<script src="app.js?v=2.2.1"></script>
 </body>
 </html>

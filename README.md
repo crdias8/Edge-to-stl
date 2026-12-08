@@ -14,6 +14,8 @@ As versões anteriores continuam disponíveis:
 - **Janelas lado a lado**: em tela larga, "imagem original + contorno", "imagem preta" e "pré-visualização 3D"
   ficam uma ao lado da outra. As divisórias entre elas podem ser arrastadas (ou ajustadas com as setas do
   teclado); duplo clique numa divisória volta ao tamanho padrão. O tamanho escolhido fica salvo.
+  A divisória da pré-visualização aumenta/diminui as duas imagens igualmente; a divisória entre as imagens
+  muda só as duas imagens, sem mexer na pré-visualização.
 - **Menus recolhidos ao entrar**: só o card "1 imagem" começa aberto.
 - **Menu vertical / menu horizontal**: chave no cabeçalho. No horizontal, os cards ficam numa faixa logo
   abaixo do cabeçalho e as janelas usam a largura toda. A escolha fica salva.
@@ -78,7 +80,8 @@ No canto superior direito há um botão liga-desliga para o tema claro/escuro (a
    O lado retirado/adicionado é o que fecha a **menor área**; se quiser o outro, use **Trocar lado do último**.
    O **arredondamento dos vértices** (0–100%) deixa a linha orgânica, sem cantos (vale também para os já desenhados).
 
-   Mão livre: aperte o botão do mouse perto do contorno, arraste desenhando e solte perto do contorno.
+   Mão livre: aperte o botão do mouse em qualquer lugar, desenhe a forma arrastando e solte. A forma se fecha
+   sozinha (com uma reta até o começo) e é somada ou retirada da imagem preta — não precisa ancorar no contorno.
 
    Linhas: clique em **Desenhar** e depois:
    - clique em um ponto do **contorno** (linha vermelha) — o ponto gruda no contorno mais próximo;
@@ -104,7 +107,11 @@ No canto superior direito há um botão liga-desliga para o tema claro/escuro (a
    - edite a imagem e clique em **Adicionar peça atual** (usa os ajustes do card STL);
    - carregue a próxima imagem no card 1, ajuste e adicione de novo — quantas quiser;
    - em cada peça dá para escolher o número de **cópias** ou tirá-la da montagem (×);
-   - **Largura da mesa** e **Espaço entre as peças** definem como as peças são organizadas em fileiras;
+   - **Largura (X)** e **comprimento (Y) da mesa** e **Espaço entre as peças**: cada peça nova vai para o
+     primeiro lugar livre; **Organizar automaticamente** reorganiza todas;
+   - na aba **Mesa** da janela de pré-visualização, as peças aparecem vistas de cima: **arraste** para
+     mudar a posição, **duplo clique** (ou a tecla R) gira 90°, e as setas movem 1 mm (Shift: 10 mm).
+     Peças fora da mesa ou encostadas/sobrepostas ficam em vermelho;
    - **Ver montagem em 3D** mostra o resultado e **Baixar montagem** salva tudo em um único `montagem.stl`.
 
 ## Como funciona

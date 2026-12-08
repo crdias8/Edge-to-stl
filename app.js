@@ -154,7 +154,24 @@
   /** Arredondamento dos vértices (0..1), do slider. */
   function roundAmount() { return Math.min(100, Math.max(0, +$('polyRoundNum').value || 0)) / 100; }
 
+  /** Chaikin num laço fechado (sem pontas fixas): arredonda todos os vértices. */
+  function smoothLoop(pts, amount) {
+    if (!(amount > 0) || pts.length < 3) return pts;
+    const r = 0.25 * Math.min(1, amount);
+    let p = pts;
+    for (let it = 0; it < 4 && p.length < 20000; it++) {
+      const q = [];
+      for (let i = 0; i < p.length; i++) {
+        const a = p[i], b = p[(i + 1) % p.length];
+        q.push([a[0] + (b[0] - a[0]) * r, a[1] + (b[1] - a[1]) * r], [b[0] + (a[0] - b[0]) * r, b[1] + (a[1] - b[1]) * r]);
+      }
+      p = q;
+    }
+    return p;
+  }
+
   function polygonPoints(p) {
+    if (p.lasso) return smoothLoop(p.raw, roundAmount());
     return C.smoothPath(p.raw, roundAmount()).concat(p.tails[p.flip ? 1 : 0]);
   }
 
@@ -254,7 +271,7 @@
     ctx.setLineDash([]);
     if (state.drawing) {
       const free = state.polyStyle === 'free';
-      const snap = free ? (state.stroke ? null : (state.mouse ? snapRef(...state.mouse) : null)) : snapCandidate();
+      const snap = free ? null : snapCandidate();
       const col = state.polyOp === 'sub' ? '#ff9a2e' : '#00e0ff';
       ctx.strokeStyle = col;
       ctx.fillStyle = col;
@@ -264,13 +281,17 @@
       if (raw.length) {
         const tip = free ? null : (snap ? [snap.x, snap.y] : state.mouse);
         const line = C.smoothPath(tip ? raw.concat([tip]) : raw, roundAmount());
-        if (free && state.stroke && state.mouse) { // onde o traço vai grudar ao soltar
-          const e = snapRef(...state.stroke[state.stroke.length - 1]);
-          line.push([e.x, e.y]);
-        }
         ctx.beginPath();
         line.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
         ctx.stroke();
+        if (free && raw.length > 2) { // mão livre: a forma se fecha com uma reta até o começo
+          ctx.save();
+          ctx.setLineDash([5 * s, 4 * s]); ctx.globalAlpha = 0.7;
+          ctx.beginPath(); ctx.moveTo(...raw[raw.length - 1]); ctx.lineTo(...raw[0]); ctx.stroke();
+          ctx.globalAlpha = 0.18; ctx.setLineDash([]);
+          ctx.beginPath(); raw.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
         if (!free) {
           ctx.globalAlpha = 0.45; // vértices de controle (a linha passa arredondada perto deles)
           for (const [x, y] of state.pts) { ctx.beginPath(); ctx.arc(x, y, 3.5 * s, 0, 2 * Math.PI); ctx.fill(); }
@@ -362,15 +383,18 @@
     $('polyFinish').disabled = !(state.drawing && !free && state.pts.length >= 2);
     $('polyCancel').disabled = !state.drawing;
     const has = state.polygons.length > 0;
-    $('polyUndo').disabled = $('polyFlip').disabled = $('polyClear').disabled = !has || state.drawing;
+    $('polyUndo').disabled = $('polyClear').disabled = !has || state.drawing;
+    const last = state.polygons[state.polygons.length - 1];
+    $('polyFlip').disabled = !has || state.drawing || !!(last && last.lasso); // forma à mão livre não tem "lado"
+
     for (const cv of [cvOrig, cvMask]) cv.classList.toggle('drawing', state.drawing || !!state.bgTool);
     const effect = sub ? 'A área entre a linha e o contorno é retirada da imagem preta.' : 'A área entre a linha e o contorno é adicionada à imagem preta.';
     $('polyHint').textContent = !state.drawing
       ? (free
-        ? 'Mão livre: comece em cima do contorno (linha vermelha), arraste desenhando e solte perto do contorno. ' + effect
+        ? 'Mão livre: desenhe a forma em qualquer lugar, arrastando com o botão apertado. Ao soltar, ela se fecha sozinha e é ' + (sub ? 'retirada da' : 'somada à') + ' imagem preta.'
         : 'Clique em um ponto do contorno (linha vermelha) e termine clicando de novo sobre o contorno — com ou sem pontos intermediários. ' + effect)
       : free
-        ? 'Pressione o botão do mouse perto do contorno, arraste desenhando e solte perto do contorno. O começo e o fim grudam no contorno mais próximo.'
+        ? 'Aperte o botão do mouse, desenhe a forma arrastando e solte. A forma se fecha com uma reta até o começo (tracejado) e é ' + (sub ? 'retirada da' : 'somada à') + ' imagem preta.'
         : state.pts.length === 0
           ? 'Clique no contorno (linha vermelha) para o primeiro ponto — ele gruda no ponto mais próximo do contorno.'
           : 'Clique em cima do contorno (aparece o círculo amarelo) para terminar — dá para fechar já com dois pontos. Clique fora da linha para adicionar pontos intermediários. Backspace remove o último ponto.';
@@ -418,23 +442,19 @@
       if (!state.drawing || state.polyStyle !== 'free' || state.bgTool || e.button !== 0) return;
       e.preventDefault();
       cv.setPointerCapture(e.pointerId);
-      const p = toMaskCoords(e, cv);
-      const s = snapRef(p[0], p[1]);
-      state.startRef = s;
-      state.stroke = [[s.x, s.y], p];
+      state.stroke = [toMaskCoords(e, cv)]; // mão livre: começa onde o usuário apertar, sem ancorar no contorno
       render();
     });
     const endStroke = (e) => {
       if (!state.stroke) return;
       const sc = lineScale(cv);
-      const pts = C.decimate(state.stroke, 4 * sc);
+      const pts = C.decimate(state.stroke, 3 * sc);
       state.stroke = null;
-      const last = pts[pts.length - 1];
-      const end = snapRef(last[0], last[1]);
-      const len = pts.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
-      if (len < 6 * sc || Math.hypot(end.x - pts[0][0], end.y - pts[0][1]) < 2 * sc) { render(); return; } // traço curto demais
-      if (end.d > 1e-6) pts.push([end.x, end.y]); else pts[pts.length - 1] = [end.x, end.y];
-      commitPolygon(end, pts);
+      // a forma desenhada (fechada por uma reta até o começo) é somada ou retirada como está
+      if (pts.length < 3 || Math.abs(C.signedArea(pts)) < 30 * sc * sc) { render(); return; } // traço pequeno demais
+      state.polygons.push({ raw: pts, tails: [[], []], flip: false, op: state.polyOp, lasso: true });
+      state.drawing = false; state.pts = [];
+      afterPolyChange();
       if (e && e.pointerId != null && cv.hasPointerCapture(e.pointerId)) cv.releasePointerCapture(e.pointerId);
     };
     cv.addEventListener('pointerup', endStroke);
@@ -622,13 +642,29 @@
     const t = Math.min(0.88, Math.max(0.12, panes[ka] / tot + dir * 0.05));
     panes[ka] = tot * t; panes[kb] = tot * (1 - t);
   };
+  /** Tela larga, divisória do 3D: o 3D ganha/perde largura e as duas imagens dividem a diferença igualmente. */
+  function split3d(pos) {
+    const r0 = paneOrig.getBoundingClientRect(), r3 = pane3d.getBoundingClientRect();
+    const T = panes.f1 + panes.f2 + panes.f3;
+    const t3 = Math.min(0.8, Math.max(0.1, (r3.right - pos) / Math.max(1, r3.right - r0.left)));
+    resize3d(T * t3 - panes.f3);
+  }
+  function resize3d(delta) {
+    const T = panes.f1 + panes.f2 + panes.f3, min = 0.08 * T;
+    // o que o 3D ganha sai metade de cada imagem (se uma chegar no mínimo, a outra cede o resto)
+    delta = Math.max(min - panes.f3, Math.min(delta, panes.f1 + panes.f2 - 2 * min));
+    let d1 = delta / 2, d2 = delta / 2;
+    if (panes.f1 - d1 < min) { d2 += d1 - (panes.f1 - min); d1 = panes.f1 - min; }
+    if (panes.f2 - d2 < min) { d1 += d2 - (panes.f2 - min); d2 = panes.f2 - min; }
+    panes.f1 -= d1; panes.f2 -= d2; panes.f3 += d1 + d2;
+  }
   const paneOrig = $('paneOrig'), paneMask = $('paneMask'), pane3d = $('pane3d');
   bindGutter($('g1'), (ev) => splitPair('f1', 'f2', paneOrig, paneMask, ev.clientX, true), (d) => nudgePair('f1', 'f2', d));
   bindGutter($('g2'), (ev) => {
-    if (paneMode === 'wide') splitPair('f2', 'f3', paneMask, pane3d, ev.clientX, true);
+    if (paneMode === 'wide') split3d(ev.clientX);
     else { const r = mainEl.getBoundingClientRect(); panes.split = Math.min(0.85, Math.max(0.15, (ev.clientY - r.top) / r.height)); }
   }, (d) => {
-    if (paneMode === 'wide') nudgePair('f2', 'f3', d);
+    if (paneMode === 'wide') resize3d(-d * 0.05 * (panes.f1 + panes.f2 + panes.f3));
     else panes.split = Math.min(0.85, Math.max(0.15, panes.split + d * 0.05));
   });
   for (const g of [$('g1'), $('g2')]) g.addEventListener('dblclick', () => { Object.assign(panes, { f1: 1, f2: 1, f3: 1, split: 0.6 }); panesChanged(true); });
@@ -851,9 +887,12 @@
   $('download').addEventListener('click', () => { if (state.stl) saveStl(state.stl, state.name, setStatus); });
 
   // ------------------------------------------------------------ juntar peças (várias imagens em um STL)
-  // Cada peça guarda a malha pronta (em mm). A montagem distribui as peças em fileiras na mesa.
-  const montage = { pieces: [], seq: 0 };
+  // Cada peça guarda a malha pronta (em mm) e o desenho do contorno. Cada cópia é um item na mesa,
+  // com posição (canto inferior esquerdo, mm) e giro (0..3 × 90°). Os itens podem ser arrastados na aba "Mesa".
+  const montage = { pieces: [], items: [], seq: 0, sel: null };
   const mInfo = (msg, cls = '') => { const el = $('mInfo'); el.textContent = msg; el.className = 'hint' + (cls ? ' ' + cls : ''); };
+  const plateSize = () => ({ W: Math.max(10, +$('mPlate').value || 220), D: Math.max(10, +$('mPlateD').value || 220) });
+  const gapMM = () => Math.max(0, +$('mGap').value || 0);
 
   function thumbOfMask() {
     const c = document.createElement('canvas');
@@ -861,6 +900,62 @@
     c.width = Math.max(1, Math.round(state.w * s)); c.height = Math.max(1, Math.round(state.h * s));
     c.getContext('2d').drawImage(cvMask, 0, 0, c.width, c.height);
     return c.toDataURL('image/png');
+  }
+
+  /** Tamanho (mm) de um item, já considerando o giro. */
+  function itemSize(it) {
+    const b = it.piece.bounds, pw = b.maxX - b.minX, ph = b.maxY - b.minY;
+    return it.rot & 1 ? [ph, pw] : [pw, ph];
+  }
+  /** Leva um ponto da peça (mm, coordenadas originais) para a mesa, com giro e posição do item. */
+  function itemXform(it) {
+    const b = it.piece.bounds, pw = b.maxX - b.minX, ph = b.maxY - b.minY, r = it.rot & 3;
+    return (X, Y) => {
+      const u = X - b.minX, v = Y - b.minY;
+      const [a, c] = r === 0 ? [u, v] : r === 1 ? [ph - v, u] : r === 2 ? [pw - u, ph - v] : [v, pw - u];
+      return [it.x + a, it.y + c];
+    };
+  }
+  const overlaps = (a, b, gap = 0) => {
+    const [aw, ah] = itemSize(a), [bw, bh] = itemSize(b);
+    return a.x < b.x + bw + gap - 1e-6 && b.x < a.x + aw + gap - 1e-6 && a.y < b.y + bh + gap - 1e-6 && b.y < a.y + ah + gap - 1e-6;
+  };
+  const outside = (it) => { const { W, D } = plateSize(), [w, h] = itemSize(it); return it.x < -1e-6 || it.y < -1e-6 || it.x + w > W + 1e-6 || it.y + h > D + 1e-6; };
+
+  /** Coloca o item no primeiro lugar livre (de baixo para cima, da esquerda para a direita). */
+  function placeFree(it, others) {
+    const { W, D } = plateSize(), gap = gapMM(), [w, h] = itemSize(it);
+    const xs = [0, ...others.map((o) => o.x + itemSize(o)[0] + gap)], ys = [0, ...others.map((o) => o.y + itemSize(o)[1] + gap)];
+    const cands = [];
+    for (const y of ys) for (const x of xs) if (x + w <= W + 1e-6 && y + h <= D + 1e-6) cands.push([x, y]);
+    cands.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+    for (const [x, y] of cands) {
+      it.x = x; it.y = y;
+      if (!others.some((o) => overlaps(it, o, gap))) return true;
+    }
+    // não cabe: fica ao lado da mesa (aparece em vermelho)
+    it.x = Math.max(W, ...others.map((o) => o.x + itemSize(o)[0])) + gap; it.y = 0;
+    return false;
+  }
+  /** Ajusta a quantidade de itens de cada peça às cópias pedidas (novas cópias vão para um lugar livre). */
+  function syncItems() {
+    montage.items = montage.items.filter((it) => montage.pieces.includes(it.piece));
+    for (const p of montage.pieces) {
+      let mine = montage.items.filter((it) => it.piece === p);
+      while (mine.length > p.qty) { const it = mine.pop(); montage.items.splice(montage.items.indexOf(it), 1); }
+      while (mine.length < p.qty) {
+        const it = { piece: p, x: 0, y: 0, rot: 0 };
+        placeFree(it, montage.items);
+        montage.items.push(it); mine.push(it);
+      }
+    }
+    if (!montage.items.includes(montage.sel)) montage.sel = null;
+  }
+  function autoArrange() {
+    const all = montage.items.slice().sort((a, b) => itemSize(b)[1] - itemSize(a)[1]);
+    const placed = [];
+    for (const it of all) { placeFree(it, placed); placed.push(it); }
+    montageChanged();
   }
 
   $('mAdd').addEventListener('click', () => {
@@ -873,9 +968,9 @@
         const mesh = state.stl && state.mesh ? state.mesh : currentMesh();
         const used = montage.pieces.filter((p) => p.base === state.name).length;
         montage.pieces.push({ id: ++montage.seq, base: state.name, name: used ? `${state.name} (${used + 1})` : state.name,
-          tris: mesh.tris, bounds: mesh.bounds, height: mesh.height, qty: 1, thumb: thumbOfMask() });
+          tris: mesh.tris, bounds: mesh.bounds, polys: mesh.polys, height: mesh.height, qty: 1, thumb: thumbOfMask() });
         renderPieces();
-        showMontage();
+        montageChanged(true);
       } catch (err) {
         console.error(err);
         mInfo('Erro: ' + err.message, 'err');
@@ -900,62 +995,200 @@
       const qty = document.createElement('input');
       qty.type = 'number'; qty.min = '1'; qty.max = '50'; qty.step = '1'; qty.value = p.qty; qty.title = 'Cópias desta peça';
       qty.setAttribute('aria-label', 'Cópias de ' + p.name);
-      qty.addEventListener('input', () => { const v = Math.round(+qty.value); if (v >= 1 && v <= 50) { p.qty = v; showMontage(); } });
+      qty.addEventListener('input', () => { const v = Math.round(+qty.value); if (v >= 1 && v <= 50) { p.qty = v; montageChanged(); } });
       qty.addEventListener('change', () => { qty.value = p.qty; });
       const del = document.createElement('button'); del.className = 'del'; del.textContent = '×'; del.title = 'Tirar da montagem';
       del.setAttribute('aria-label', 'Tirar ' + p.name + ' da montagem');
-      del.addEventListener('click', () => { montage.pieces = montage.pieces.filter((q) => q !== p); renderPieces(); showMontage(); });
+      del.addEventListener('click', () => { montage.pieces = montage.pieces.filter((q) => q !== p); renderPieces(); montageChanged(); });
       row.append(img, info, qty, del);
       list.appendChild(row);
     }
     const has = montage.pieces.length > 0;
-    $('mView').disabled = $('mDownload').disabled = $('mClear').disabled = !has;
+    $('mView').disabled = $('mDownload').disabled = $('mClear').disabled = $('mArrange').disabled = !has;
     if (!has) mInfo('Nenhuma peça ainda.');
   }
 
-  /** Organiza as peças (com as cópias) em fileiras na mesa e junta tudo em uma malha só. */
+  /** Junta as cópias, nas posições da mesa, em uma malha só. */
   function buildMontage() {
-    const plate = Math.max(1, +$('mPlate').value || 220), gap = Math.max(0, +$('mGap').value || 0);
-    const items = [];
-    for (const p of montage.pieces) for (let c = 0; c < p.qty; c++) items.push(p);
     let total = 0;
-    for (const p of items) total += p.tris.length;
+    for (const it of montage.items) total += it.piece.tris.length;
     const tris = new Float32Array(total);
-    let x = 0, y = 0, rowH = 0, o = 0, maxX = 0, maxH = 0, tooWide = false;
-    for (const p of items) {
-      const b = p.bounds, pw = b.maxX - b.minX, ph = b.maxY - b.minY;
-      if (pw > plate) tooWide = true;
-      if (x > 0 && x + pw > plate) { x = 0; y += rowH + gap; rowH = 0; }
-      const dx = x - b.minX, dy = y - b.minY, t = p.tris;
-      for (let i = 0; i < t.length; i += 3) { tris[o++] = t[i] + dx; tris[o++] = t[i + 1] + dy; tris[o++] = t[i + 2]; }
-      x += pw + gap; rowH = Math.max(rowH, ph); maxX = Math.max(maxX, x - gap); maxH = Math.max(maxH, p.height);
+    let o = 0, maxX = 0, maxY = 0, maxH = 0;
+    for (const it of montage.items) {
+      const f = itemXform(it), t = it.piece.tris;
+      for (let i = 0; i < t.length; i += 3) { const [x, y] = f(t[i], t[i + 1]); tris[o++] = x; tris[o++] = y; tris[o++] = t[i + 2]; }
+      const [w, h] = itemSize(it);
+      maxX = Math.max(maxX, it.x + w); maxY = Math.max(maxY, it.y + h); maxH = Math.max(maxH, it.piece.height);
     }
-    const bounds = { minX: 0, minY: 0, maxX, maxY: y + rowH };
-    return { tris, count: tris.length / 9, bounds, height: maxH, n: items.length, tooWide, plate };
+    return { tris, count: tris.length / 9, bounds: { minX: 0, minY: 0, maxX, maxY }, height: maxH, n: montage.items.length };
   }
 
-  function showMontage() {
-    if (!montage.pieces.length) return;
-    const m = buildMontage();
-    show3d(m, `montagem: ${m.n} ${m.n === 1 ? 'peça' : 'peças'}`);
-    const fits = m.bounds.maxX <= m.plate + 1e-6;
-    mInfo(`${m.n} ${m.n === 1 ? 'peça' : 'peças'} — área ocupada ${fmt(m.bounds.maxX)} × ${fmt(m.bounds.maxY)} mm, ` +
-      `${m.count.toLocaleString('pt-BR')} triângulos.` + (m.tooWide || !fits ? ' Atenção: alguma peça é mais larga que a mesa.' : ''), m.tooWide ? 'err' : '');
+  function montageStatus() {
+    const n = montage.items.length;
+    if (!n) return;
+    const out = montage.items.filter(outside).length;
+    let over = 0;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (overlaps(montage.items[i], montage.items[j])) over++;
+    const { W, D } = plateSize();
+    const warn = [out ? `${out} fora da mesa` : '', over ? `${over} ${over === 1 ? 'par encostado/sobreposto' : 'pares encostados/sobrepostos'}` : ''].filter(Boolean).join(', ');
+    mInfo(`${n} ${n === 1 ? 'peça' : 'peças'} na mesa de ${fmt(W)} × ${fmt(D)} mm.` + (warn ? ` Atenção: ${warn} (em vermelho na aba Mesa).` : ' Arraste as peças na aba Mesa; duplo clique gira 90°.'), warn ? 'err' : '');
   }
-  $('mView').addEventListener('click', showMontage);
-  for (const id of ['mPlate', 'mGap']) $(id).addEventListener('input', () => { if (montage.pieces.length) showMontage(); });
-  $('mClear').addEventListener('click', () => { montage.pieces = []; renderPieces(); });
+
+  /** Atualiza mesa, 3D e mensagens depois de qualquer mudança na montagem. */
+  function montageChanged(focus) {
+    syncItems();
+    montageStatus();
+    if (montage.items.length) {
+      const m = buildMontage();
+      show3d(m, `montagem: ${m.n} ${m.n === 1 ? 'peça' : 'peças'}`, true);
+      if (focus) setTab('plate');
+    }
+    drawPlate();
+  }
+  $('mView').addEventListener('click', () => { montageChanged(); setTab('3d'); });
+  $('mArrange').addEventListener('click', autoArrange);
+  for (const id of ['mPlate', 'mPlateD', 'mGap']) $(id).addEventListener('input', () => { montageStatus(); drawPlate(); });
+  $('mClear').addEventListener('click', () => { montage.pieces = []; montage.items = []; renderPieces(); drawPlate(); });
   $('mDownload').addEventListener('click', () => {
-    if (!montage.pieces.length) return;
+    if (!montage.items.length) return;
     const m = buildMontage();
-    saveStl(C.toBinarySTL(m.tris), 'montagem', mInfo);
+    saveStl(C.toBinarySTL(m.tris), 'montagem', (msg, cls) => { montageStatus(); if (cls === 'err' || /Salvo|cancelado/.test(msg)) mInfo(msg, cls); });
+  });
+
+  // ---- aba "Mesa": vista de cima, com arrastar e girar
+  const plateBox = $('plateView'), plateCv = $('plateCanvas'), plateCtx = plateCv.getContext('2d');
+  let plateMap = null; // conversão mm <-> px de tela
+  function setTab(tab) {
+    for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
+    $('preview3d').hidden = tab !== '3d';
+    plateBox.hidden = tab !== 'plate';
+    if (tab === 'plate') drawPlate(); else requestDraw();
+  }
+  for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => setTab(b.dataset.tab));
+  if (window.ResizeObserver) new ResizeObserver(() => drawPlate()).observe(plateBox);
+
+  function drawPlate() {
+    if (plateBox.hidden) return;
+    const dpr = window.devicePixelRatio || 1;
+    const Wc = plateBox.clientWidth, Hc = plateBox.clientHeight;
+    if (!Wc || !Hc) return;
+    plateCv.width = Math.round(Wc * dpr); plateCv.height = Math.round(Hc * dpr);
+    const ctx = plateCtx;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const css = getComputedStyle(plateBox);
+    ctx.fillStyle = css.getPropertyValue('--canvas-bg').trim() || '#2b1a10';
+    ctx.fillRect(0, 0, Wc, Hc);
+    const { W, D } = plateSize();
+    // a vista inclui a mesa e as peças que estiverem fora dela
+    let ex = W, ey = D;
+    for (const it of montage.items) { const [w, h] = itemSize(it); ex = Math.max(ex, it.x + w); ey = Math.max(ey, it.y + h); }
+    const m = 24, sc = Math.min((Wc - 2 * m) / ex, (Hc - 2 * m) / ey);
+    const ox = m, oy = Hc - m; // y da mesa cresce para cima
+    plateMap = { sc, ox, oy };
+    const P = (x, y) => [ox + x * sc, oy - y * sc];
+    // mesa + grade de 10 mm
+    ctx.fillStyle = 'rgba(255,153,151,0.06)';
+    ctx.fillRect(ox, oy - D * sc, W * sc, D * sc);
+    ctx.strokeStyle = 'rgba(255,153,151,0.14)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 10; x < W; x += 10) { ctx.moveTo(...P(x, 0)); ctx.lineTo(...P(x, D)); }
+    for (let y = 10; y < D; y += 10) { ctx.moveTo(...P(0, y)); ctx.lineTo(...P(W, y)); }
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,153,151,0.6)'; ctx.lineWidth = 1.5;
+    ctx.strokeRect(ox, oy - D * sc, W * sc, D * sc);
+    ctx.fillStyle = 'rgba(255,214,205,0.75)'; ctx.font = '12px Nunito, system-ui, sans-serif';
+    ctx.fillText(`${fmt(W)} × ${fmt(D)} mm`, ox + 4, oy - D * sc - 6);
+    if (!montage.items.length) {
+      ctx.textAlign = 'center';
+      ctx.fillText('Adicione peças no card 6 para montá-las aqui.', Wc / 2, Hc / 2);
+      ctx.textAlign = 'start';
+      return;
+    }
+    const bad = new Set(montage.items.filter(outside));
+    for (let i = 0; i < montage.items.length; i++) for (let j = i + 1; j < montage.items.length; j++) {
+      if (overlaps(montage.items[i], montage.items[j])) { bad.add(montage.items[i]); bad.add(montage.items[j]); }
+    }
+    for (const it of montage.items) {
+      const f = itemXform(it);
+      ctx.beginPath();
+      for (const poly of it.piece.polys) for (const ring of [poly.outer, ...poly.holes]) {
+        ring.forEach(([X, Y], i) => { const [x, y] = f(X, Y); const [px, py] = P(x, y); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+        ctx.closePath();
+      }
+      const isBad = bad.has(it), isSel = it === montage.sel;
+      ctx.fillStyle = isBad ? 'rgba(255,90,80,0.85)' : isSel ? '#ffb3b1' : '#ff9997';
+      ctx.fill('evenodd');
+      if (isSel || isBad) {
+        const [w, h] = itemSize(it), [px, py] = P(it.x, it.y + h);
+        ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = isBad ? '#ff5a50' : '#fff'; ctx.lineWidth = 1.2;
+        ctx.strokeRect(px, py, w * sc, h * sc); ctx.restore();
+      }
+    }
+  }
+
+  function plateHit(e) {
+    if (!plateMap) return null;
+    const r = plateCv.getBoundingClientRect();
+    const x = (e.clientX - r.left - plateMap.ox) / plateMap.sc, y = (plateMap.oy - (e.clientY - r.top)) / plateMap.sc;
+    for (let i = montage.items.length - 1; i >= 0; i--) {
+      const it = montage.items[i], [w, h] = itemSize(it);
+      if (x >= it.x && x <= it.x + w && y >= it.y && y <= it.y + h) return { it, x, y };
+    }
+    return { it: null, x, y };
+  }
+  let plateDrag = null;
+  plateCv.addEventListener('pointerdown', (e) => {
+    const h = plateHit(e);
+    if (!h) return;
+    montage.sel = h.it;
+    if (h.it) {
+      // a peça escolhida vai para cima das outras
+      montage.items.splice(montage.items.indexOf(h.it), 1); montage.items.push(h.it);
+      plateDrag = { it: h.it, dx: h.x - h.it.x, dy: h.y - h.it.y, moved: false };
+      plateCv.setPointerCapture(e.pointerId);
+    }
+    drawPlate();
+  });
+  plateCv.addEventListener('pointermove', (e) => {
+    const h = plateHit(e);
+    plateCv.style.cursor = plateDrag ? 'grabbing' : h && h.it ? 'grab' : 'default';
+    if (!plateDrag || !h) return;
+    const it = plateDrag.it;
+    it.x = Math.round((h.x - plateDrag.dx) * 2) / 2; it.y = Math.round((h.y - plateDrag.dy) * 2) / 2; // passos de 0,5 mm
+    plateDrag.moved = true;
+    drawPlate();
+  });
+  const endPlateDrag = () => {
+    if (!plateDrag) return;
+    const moved = plateDrag.moved;
+    plateDrag = null;
+    if (moved) montageChanged();
+  };
+  plateCv.addEventListener('pointerup', endPlateDrag);
+  plateCv.addEventListener('pointercancel', endPlateDrag);
+  plateCv.addEventListener('dblclick', (e) => { const h = plateHit(e); if (h && h.it) rotateItem(h.it); });
+  function rotateItem(it) {
+    const [w0, h0] = itemSize(it);
+    it.rot = (it.rot + 1) & 3; // gira 90° em torno do centro
+    const [w1, h1] = itemSize(it);
+    it.x += (w0 - w1) / 2; it.y += (h0 - h1) / 2;
+    montageChanged();
+  }
+  plateCv.addEventListener('keydown', (e) => {
+    const it = montage.sel;
+    if (!it) return;
+    const step = e.shiftKey ? 10 : 1;
+    const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key];
+    if (d) { e.preventDefault(); it.x += d[0]; it.y += d[1]; montageChanged(); }
+    else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); rotateItem(it); }
   });
 
   // ------------------------------------------------------------ pré-visualização 3D (canvas, sem bibliotecas)
   const view = { canvas: null, ctx: null, tris: null, n: 0, size: 1, zmax: 1, yaw: -0.6, pitch: 0.9, zoom: 1, dirty: false };
 
-  function show3d(mesh, label) {
+  function show3d(mesh, label, keepTab) {
     const box = $('preview3d');
+    if (!keepTab) setTab('3d');
     if (!view.canvas) {
       box.innerHTML = '';
       view.canvas = document.createElement('canvas');
