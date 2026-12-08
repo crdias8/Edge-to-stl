@@ -599,6 +599,7 @@
     const cs = getComputedStyle(mainEl);
     const avail = mainEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     const availH = mainEl.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    paneOrig._frame = paneMask._frame = null;
     if (mode === 'wide') {
       const T = panes.f1 + panes.f2 + panes.f3, room = avail - 24;
       const c1 = imageCol(paneOrig, room * panes.f1 / T, availH), c2 = imageCol(paneMask, room * panes.f2 / T, availH);
@@ -620,12 +621,17 @@
   }
   /** Largura (px) que a janela de imagem realmente usa dentro de uma faixa de `share` px. */
   function imageCol(pane, share, cellH) {
+    pane._frame = null;
     if (!state.w || !(share > 0)) return null;
     const view = pane.querySelector('.view');
     const head = Math.max(30, view.querySelector('.vhead').offsetHeight) + 8;
     const bw = Math.max(40, share - 26), bh = Math.max(40, cellH - 26 - head);
-    const cw = state.w * Math.min(bw / state.w, bh / state.h) * state.zoom;
-    return Math.min(share, Math.max(230, Math.min(cw, bw) + 26));
+    const fit = Math.min(bw / state.w, bh / state.h);
+    const cw = state.w * fit * state.zoom;
+    const col = Math.min(share, Math.max(230, Math.min(cw, bw) + 26));
+    // o quadro usa exatamente este cálculo (e não a coluna já estreitada), senão a imagem encolhe de novo
+    pane._frame = { fit, bw: col - 26, bh, cellW: col };
+    return col;
   }
   function savePanes() { try { localStorage.setItem('nana.panes', JSON.stringify(panes)); } catch (e) { /* ignora */ } }
   function panesChanged(save) { paneLayout(); layoutFrames(); render(); requestDraw(); if (save) savePanes(); }
@@ -719,8 +725,9 @@
   }
   function layoutFramesOnce() {
     for (const sc of scrollers) {
-      const { bw, bh, cellW } = frameBox(sc);
-      const fit = Math.min(bw / state.w, bh / state.h);
+      const pre = sc.closest('.pane')._frame;
+      const { bw, bh, cellW } = pre || frameBox(sc);
+      const fit = pre ? pre.fit : Math.min(bw / state.w, bh / state.h);
       const cw = state.w * fit * state.zoom, ch = state.h * fit * state.zoom;
       const cv = sc.querySelector('canvas');
       cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
@@ -814,7 +821,7 @@
     else setThrFromGray(C.otsu(blurredGray()));
     clearStl(); update();
   });
-  for (const id of ['widthMM', 'thick', 'height', 'side', 'mode', 'stlSmooth']) {
+  for (const id of ['widthMM', 'thick', 'height', 'side', 'mode', 'stlSmooth', 'baseThick', 'baseHeight']) {
     $(id).addEventListener('input', () => { clearStl(); updateInfo(); });
   }
   window.addEventListener('resize', () => { paneLayout(); layoutFrames(); render(); });
@@ -823,6 +830,7 @@
     const wall = $('mode').value === 'wall';
     $('thickRow').style.display = wall ? '' : 'none';
     $('sideRow').style.display = wall ? '' : 'none';
+    $('baseRows').style.display = wall ? '' : 'none';
     if (!state.w) return;
     const wmm = +$('widthMM').value || 0;
     const hmm = (wmm * state.h) / state.w;
@@ -849,7 +857,12 @@
     const mode = $('mode').value, side = $('side').value;
     if (!(widthMM > 0) || !(height > 0) || (mode === 'wall' && !(thickness > 0))) throw new Error('Informe largura, espessura e altura maiores que zero.');
     if (!state.mask || !state.mask.some((v) => v)) throw new Error('A imagem preta está vazia — ajuste o limiar.');
-    return { mmPerPx: widthMM / state.w, thickness, height, mode, side, smooth: Math.max(0, +$('stlSmooth').value || 0) };
+    const baseThick = Math.max(0, +$('baseThick').value || 0), baseHeight = Math.max(0, +$('baseHeight').value || 0);
+    if (mode === 'wall' && baseThick > 0) {
+      if (baseThick <= thickness) throw new Error('O espessamento da base precisa ser maior que a espessura da borda (' + thickness + ' mm).');
+      if (!(baseHeight > 0) || baseHeight >= height) throw new Error('A altura do espessamento precisa ser maior que zero e menor que a altura da peça.');
+    }
+    return { mmPerPx: widthMM / state.w, thickness, height, mode, side, smooth: Math.max(0, +$('stlSmooth').value || 0), baseThick, baseHeight };
   }
   /** Gera a malha da imagem atual com os parâmetros do card STL. */
   function currentMesh() {

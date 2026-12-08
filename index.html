@@ -334,15 +334,20 @@
           <option value="solid">Sólido preenchido</option>
         </select>
       </label>
-      <label class="row" id="thickRow"><span>Espessura da borda (mm)</span><input id="thick" type="number" min="0.1" step="0.1" value="2"></label>
+      <label class="row" id="thickRow"><span>Espessura da borda (mm)</span><input id="thick" type="number" min="0.1" step="0.1" value="0.8"></label>
       <label class="row" id="sideRow"><span>Posição da borda</span>
         <select id="side">
           <option value="inner">Para dentro</option>
           <option value="center">Centralizada</option>
-          <option value="outer">Para fora</option>
+          <option value="outer" selected>Para fora</option>
         </select>
       </label>
-      <label class="row"><span>Altura (mm)</span><input id="height" type="number" min="0.1" step="0.5" value="10"></label>
+      <label class="row"><span>Altura (mm)</span><input id="height" type="number" min="0.1" step="0.5" value="14"></label>
+      <div id="baseRows">
+        <label class="row"><span>Espessamento da base (mm)</span><input id="baseThick" type="number" min="0" step="0.1" value="0"></label>
+        <label class="row"><span>Altura do espessamento (mm)</span><input id="baseHeight" type="number" min="0.1" step="0.1" value="2"></label>
+        <p class="hint">Engrossa só a parte de baixo da borda, sempre para o lado de fora: a base fica com a espessura indicada (total) até a altura do espessamento, e o resto da peça mantém a espessura da borda. 0 = desligado.</p>
+      </div>
       <label class="row"><span>Suavizar linhas (px)</span><input id="stlSmooth" type="number" min="0" max="10" step="0.5" value="2"></label>
       <p class="hint">Tira o serrilhado dos pixels: as linhas do STL saem contínuas, sem pequenos desvios que atrasam a impressão. 0 = linhas exatamente como os pixels; valores maiores arredondam mais os cantos.</p>
       <div class="btns">
@@ -390,7 +395,7 @@
   </main>
 </div>
 
-<script src="core.js?v=2.2.3"></script>
-<script src="app.js?v=2.2.3"></script>
+<script src="core.js?v=2.2.4"></script>
+<script src="app.js?v=2.2.4"></script>
 </body>
 </html>

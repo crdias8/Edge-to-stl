@@ -16,7 +16,8 @@ As versões anteriores continuam disponíveis:
   teclado); duplo clique numa divisória volta ao tamanho padrão. O tamanho escolhido fica salvo.
   A divisória da pré-visualização aumenta/diminui as duas imagens igualmente; a divisória entre as imagens
   muda só as duas imagens, sem mexer na pré-visualização. Cada janela de imagem ocupa só a largura de que a
-  imagem precisa, sem espaço vazio entre os cards: o que sobra fica para a pré-visualização.
+  imagem precisa, sem espaço vazio entre os cards: o que sobra fica para a pré-visualização. Isso vale
+  também ao mudar o zoom das imagens.
 - **Menus recolhidos ao entrar**: só o card "1 imagem" começa aberto.
 - **Menu vertical / menu horizontal**: chave no cabeçalho. No horizontal, os cards ficam numa faixa logo
   abaixo do cabeçalho e as janelas usam a largura toda. A escolha fica salva.
@@ -96,8 +97,13 @@ No canto superior direito há um botão liga-desliga para o tema claro/escuro (a
 5. **STL**:
    - **Largura real da imagem (mm)**: define a escala (a altura da imagem é proporcional);
    - **Tipo de peça**: só a borda (uma parede que segue o contorno) ou o sólido preenchido;
-   - **Espessura da borda (mm)** e **posição** (para dentro, centralizada ou para fora do contorno);
-   - **Altura (mm)** da extrusão;
+   - **Espessura da borda (mm)** (padrão 0,8) e **posição** (para dentro, centralizada ou para fora do
+     contorno; padrão "para fora");
+   - **Altura (mm)** da extrusão (padrão 14);
+   - **Espessamento da base (mm)** (0 = desligado) e **Altura do espessamento (mm)** (padrão 2): engrossa
+     só a parte de baixo da borda, sempre para o lado de fora. A base fica com a espessura total indicada
+     até a altura do espessamento; acima dela a peça mantém a espessura da borda. O lado de dentro não muda.
+     O espessamento precisa ser maior que a espessura da borda, e a altura dele menor que a altura da peça;
    - **Suavizar linhas (px)** (padrão 2): tira o serrilhado dos pixels para as linhas saírem contínuas.
      0 deixa as linhas exatamente como os pixels; valores maiores arredondam mais os cantos.
 

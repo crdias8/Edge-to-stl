@@ -633,13 +633,13 @@
     const polys = new Map();
     info.forEach((l, i) => {
       if (l.depth % 2 === 0) {
-        const outer = signedArea(l.pts) > 0 ? l.pts : l.pts.slice().reverse();
+        const outer = signedArea(l.pts) > 0 ? l.pts : Object.assign(l.pts.slice().reverse(), { src: l.pts.src });
         polys.set(i, { outer, holes: [] });
       }
     });
     info.forEach((l) => {
       if (l.depth % 2 === 1 && polys.has(l.parent)) {
-        const hole = signedArea(l.pts) < 0 ? l.pts : l.pts.slice().reverse();
+        const hole = signedArea(l.pts) < 0 ? l.pts : Object.assign(l.pts.slice().reverse(), { src: l.pts.src });
         polys.get(l.parent).holes.push(hole);
       }
     });
@@ -861,7 +861,8 @@
   /**
    * Gera a malha 3D a partir da máscara.
    * opts: { mmPerPx, thickness (mm), height (mm), mode: 'wall'|'solid', side: 'inner'|'outer'|'center',
-   *         smooth (px da máscara: suavização das linhas; 0 = linhas como os pixels) }
+   *         smooth (px da máscara: suavização das linhas; 0 = linhas como os pixels),
+   *         baseThick (mm, espessura total da base engrossada só para fora; 0 = sem), baseHeight (mm) }
    * Retorna { tris: Float32Array (9 floats por triângulo), count, polys, bounds }.
    */
   function buildMesh(mask, w, h, opts) {
@@ -875,7 +876,18 @@
     const maxCells = 9e6;
     while (k > 1 && (w * k) * (h * k) > maxCells) k--;
     const T = tPx * k; // espessura em pixels de trabalho
-    const pad = Math.ceil(mode === 'wall' && side !== 'inner' ? T + 4 : 4);
+
+    // Níveis do campo de distância (px de trabalho, positivo dentro do contorno):
+    //   dIn = face interna da parede; lvB = face externa da parede; lvC = face externa da base engrossada.
+    // Parede = entre lvB e dIn (do chão ao topo). Base engrossada (só para fora) = entre lvC e lvB, do chão
+    // até baseH. As duas partes dividem a mesma linha lvB, então formam um único sólido fechado.
+    const dIn = mode === 'solid' ? Infinity : side === 'inner' ? T : side === 'outer' ? 0 : T / 2;
+    const lvB = mode === 'solid' ? 0 : dIn - T;
+    const baseTot = Math.max(0, +opts.baseThick || 0);              // espessura total da base (mm)
+    const baseH = Math.min(Math.max(0, +opts.baseHeight || 0), height);
+    const flange = mode === 'wall' && baseTot > thickness + 1e-6 && baseH > 1e-6 && baseH < height - 1e-6;
+    const lvC = flange ? dIn - (baseTot / mmPerPx) * k : lvB;
+    const pad = Math.ceil(Math.max(0, -lvB, -lvC) + 4);
     const W = w * k + 2 * pad, H = h * k + 2 * pad;
 
     // contorno da máscara já liso (sub-pixel + suavização ao longo da linha), rasterizado ampliado:
@@ -883,62 +895,70 @@
     const base = smoothContours(mask, w, h, smooth);
     const baseWork = base.map((l) => l.map(([x, y]) => [x * k + pad, y * k + pad]));
     const big = rasterizeLoops(baseWork, W, H);
-
-    const s = refineDistance(signedDistance(big, W, H), baseWork, W, H, mode === 'wall' ? T + 2 : 2);
-    const field = new Float32Array(W * H);
-    for (let i = 0; i < field.length; i++) {
-      const d = s[i];
-      if (mode === 'solid') field[i] = d;
-      else if (side === 'inner') field[i] = Math.min(d, T - d);
-      else if (side === 'outer') field[i] = Math.min(-d, d + T);
-      else field[i] = T / 2 - Math.abs(d);
-    }
-    // garante que a moldura externa está "fora"
-    for (let x = 0; x < W; x++) { field[x] = -1; field[(H - 1) * W + x] = -1; }
-    for (let y = 0; y < H; y++) { field[y * W] = -1; field[y * W + W - 1] = -1; }
+    const band = Math.max(mode === 'wall' ? T : 0, -lvC, 0) + 2;
+    const s = refineDistance(signedDistance(big, W, H), baseWork, W, H, band);
+    // garante que a moldura externa está "fora" em qualquer nível
+    for (let x = 0; x < W; x++) { s[x] = -1e9; s[(H - 1) * W + x] = -1e9; }
+    for (let y = 0; y < H; y++) { s[y * W] = -1e9; s[y * W + W - 1] = -1e9; }
 
     const toMM = (p) => [((p[0] - pad) / k) * mmPerPx, (h - (p[1] - pad) / k) * mmPerPx];
-    // os degraus que sobram são de 1 pixel de trabalho: uma suavização leve (≤ 1/4 da parede) os remove.
+    // os degraus que sobram são de 1 pixel de trabalho: uma suavização leve (≤ 1/6 da parede) os remove.
     // Depois simplifica com tolerância fixa em mm (0,01 mm): linhas contínuas, sem pontos à toa.
     const sigmaWork = smooth > 0 ? Math.min(1, mode === 'wall' ? T / 6 : 1) : 0;
     const tolPx = Math.max(0.2, (0.01 / mmPerPx) * k);
     const minAreaMM = Math.pow(Math.max(0.5, 2 / k) * mmPerPx, 2);
-    const loops = marchingSquares(field, W, H, 0)
+    const iso = (level, tag) => marchingSquares(s, W, H, level)
       .map((l) => simplifyClosed(smoothClosed(l, sigmaWork), tolPx).map(toMM))
-      .filter((l) => l.length >= 3 && Math.abs(signedArea(l)) > minAreaMM);
-    const polys = nestLoops(loops);
+      .filter((l) => l.length >= 3 && Math.abs(signedArea(l)) > minAreaMM)
+      .map((l) => Object.assign(l, { src: tag }));
+    const A = mode === 'wall' ? iso(dIn, 'A') : [];
+    const B = iso(lvB, 'B');
+    const Cl = flange ? iso(lvC, 'C') : [];
+    const polysW = nestLoops([...A, ...B]);
+    const polysF = flange ? nestLoops([...B, ...Cl]) : [];
 
     const out = [];
     const pushTri = (a, b, c) => out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-
-    for (const poly of polys) {
-      const rings = [poly.outer, ...poly.holes];
-      const flat = [];
-      for (let r = 0; r < rings.length; r++) {
-        for (const [x, y] of rings[r]) {
-          flat.push(x, y);
-          if (x < minX) minX = x; if (x > maxX) maxX = x;
-          if (y < minY) minY = y; if (y > maxY) maxY = y;
+    /** Tampas (z0 embaixo, z1 em cima) e paredes laterais; `sideZ(ring)` diz de onde até onde vai a lateral. */
+    function emit(polys, z0, z1, sideZ) {
+      for (const poly of polys) {
+        const rings = [poly.outer, ...poly.holes];
+        const flat = [];
+        for (const ring of rings) {
+          for (const [x, y] of ring) {
+            flat.push(x, y);
+            if (x < minX) minX = x; if (x > maxX) maxX = x;
+            if (y < minY) minY = y; if (y > maxY) maxY = y;
+          }
         }
-      }
-      const idx = triangulate(poly.outer, poly.holes); // triângulos anti-horários
-      for (let i = 0; i < idx.length; i += 3) {
-        const a = idx[i], b = idx[i + 1], c = idx[i + 2];
-        const P = (j, z) => [flat[2 * j], flat[2 * j + 1], z];
-        pushTri(P(a, height), P(b, height), P(c, height)); // tampa superior (normal +Z)
-        pushTri(P(a, 0), P(c, 0), P(b, 0));                // tampa inferior (normal -Z)
-      }
-      // paredes laterais
-      for (const ring of rings) {
-        for (let i = 0; i < ring.length; i++) {
-          const p = ring[i], q = ring[(i + 1) % ring.length];
-          const a0 = [p[0], p[1], 0], b0 = [q[0], q[1], 0], b1 = [q[0], q[1], height], a1 = [p[0], p[1], height];
-          pushTri(a0, b0, b1);
-          pushTri(a0, b1, a1);
+        const idx = triangulate(poly.outer, poly.holes); // triângulos anti-horários
+        for (let i = 0; i < idx.length; i += 3) {
+          const a = idx[i], b = idx[i + 1], c = idx[i + 2];
+          const P = (j, z) => [flat[2 * j], flat[2 * j + 1], z];
+          pushTri(P(a, z1), P(b, z1), P(c, z1)); // tampa superior (normal +Z)
+          pushTri(P(a, z0), P(c, z0), P(b, z0)); // tampa inferior (normal -Z)
+        }
+        for (const ring of rings) {
+          const zz = sideZ(ring);
+          if (!zz) continue;
+          const [za, zb] = zz;
+          for (let i = 0; i < ring.length; i++) {
+            const p = ring[i], q = ring[(i + 1) % ring.length];
+            const a0 = [p[0], p[1], za], b0 = [q[0], q[1], za], b1 = [q[0], q[1], zb], a1 = [p[0], p[1], zb];
+            pushTri(a0, b0, b1);
+            pushTri(a0, b1, a1);
+          }
         }
       }
     }
+    // parede: do chão ao topo (a face externa começa acima da base engrossada, se houver)
+    emit(polysW, 0, height, (r) => (flange && r.src === 'B' ? [baseH, height] : [0, height]));
+    // base engrossada: do chão até baseH; só a borda externa (C) tem lateral própria
+    if (flange) emit(polysF, 0, baseH, (r) => (r.src === 'C' ? [0, baseH] : null));
+
+    // silhueta (vista de cima) para a mesa de montagem
+    const polys = flange ? nestLoops([...A, ...Cl]) : polysW;
     const tris = new Float32Array(out);
     return { tris, count: tris.length / 9, polys, bounds: { minX, minY, maxX, maxY } };
   }
