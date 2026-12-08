@@ -831,6 +831,7 @@
     $('thickRow').style.display = wall ? '' : 'none';
     $('sideRow').style.display = wall ? '' : 'none';
     $('baseRows').style.display = wall ? '' : 'none';
+    $('baseHeight').disabled = !(+$('baseThick').value > 0);
     if (!state.w) return;
     const wmm = +$('widthMM').value || 0;
     const hmm = (wmm * state.h) / state.w;

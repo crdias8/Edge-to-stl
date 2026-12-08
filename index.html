@@ -103,6 +103,8 @@
   button:hover:not(:disabled) { border-color: var(--pink); background: var(--pink-soft); }
   button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
   button:disabled { opacity: .45; cursor: default; }
+  label.row:has(input:disabled) { opacity: .45; }
+  input:disabled { cursor: not-allowed; }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 700; }
   button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.12); }
   button.active, button.active:hover:not(:disabled) { background: var(--pink); border-color: var(--pink); color: #3b210f; }
@@ -345,8 +347,8 @@
       <label class="row"><span>Altura (mm)</span><input id="height" type="number" min="0.1" step="0.5" value="14"></label>
       <div id="baseRows">
         <label class="row"><span>Espessamento da base (mm)</span><input id="baseThick" type="number" min="0" step="0.1" value="0"></label>
-        <label class="row"><span>Altura do espessamento da base (mm)</span><input id="baseHeight" type="number" min="0.1" step="0.1" value="2"></label>
-        <p class="hint">Engrossa só a parte de baixo da borda, sempre para o lado de fora: a base fica com a espessura indicada (total) até a altura do espessamento, e o resto da peça mantém a espessura da borda. 0 = desligado.</p>
+        <label class="row"><span>Altura do espessamento da base (mm)</span><input id="baseHeight" type="number" min="0.1" step="0.1" value="2" disabled></label>
+        <p class="hint">Engrossa só a parte de baixo da borda, sempre para o lado de fora: a base fica com a espessura indicada (total) até a altura do espessamento da base, e o resto da peça mantém a espessura da borda. 0 = desligado.</p>
       </div>
       <label class="row"><span>Suavizar linhas (px)</span><input id="stlSmooth" type="number" min="0" max="10" step="0.5" value="2"></label>
       <p class="hint">Tira o serrilhado dos pixels: as linhas do STL saem contínuas, sem pequenos desvios que atrasam a impressão. 0 = linhas exatamente como os pixels; valores maiores arredondam mais os cantos.</p>
@@ -395,7 +397,7 @@
   </main>
 </div>
 
-<script src="core.js?v=2.2.5"></script>
-<script src="app.js?v=2.2.5"></script>
+<script src="core.js?v=2.2.6"></script>
+<script src="app.js?v=2.2.6"></script>
 </body>
 </html>
